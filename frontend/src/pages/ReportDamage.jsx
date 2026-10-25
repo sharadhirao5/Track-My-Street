@@ -3,29 +3,52 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import "../styles/reportDamage.css";
+import {
+  FaArrowLeft,
+  FaCamera,
+  FaCheckCircle,
+  FaCloudUploadAlt,
+  FaExclamationCircle,
+  FaMapMarkerAlt,
+  FaShieldAlt,
+  FaTrash,
+  FaUpload,
+  FaCrosshairs,
+  FaExternalLinkAlt,
+} from "react-icons/fa";
 
 const API_URL = "http://localhost:5000/api";
 const AI_URL = "http://localhost:5001";
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
-const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png"];
+const VALID_SEVERITIES = ["Low", "Medium", "High", "Critical"];
+
+const DAMAGE_TYPES = [
+  { value: "pothole", label: "Pothole" },
+  { value: "crack", label: "Road crack" },
+  { value: "waterlogging", label: "Waterlogging" },
+  { value: "broken_marking", label: "Broken road marking" },
+  { value: "road_erosion", label: "Road erosion" },
+  { value: "surface_damage", label: "Surface damage" },
+  { value: "other", label: "Other road damage" },
+];
 
 function ReportDamage() {
   const navigate = useNavigate();
 
   const [damageType, setDamageType] = useState("");
-  const [severity, setSeverity] = useState("Medium");
   const [image, setImage] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [location, setLocation] = useState("");
   const [coordinates, setCoordinates] = useState(null);
   const [description, setDescription] = useState("");
-  const [message, setMessage] = useState("");
+  const [severity, setSeverity] = useState("");
+  const [aiResult, setAiResult] = useState(null);
+
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [aiError, setAiError] = useState("");
   const [locationLoading, setLocationLoading] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [aiResult, setAiResult] = useState(null);
 
   useEffect(() => {
     if (!image) {
@@ -33,58 +56,67 @@ function ReportDamage() {
       return undefined;
     }
 
-    const previewUrl = URL.createObjectURL(image);
-    setImagePreview(previewUrl);
+    const url = URL.createObjectURL(image);
+    setImagePreview(url);
 
-    return () => URL.revokeObjectURL(previewUrl);
+    return () => URL.revokeObjectURL(url);
   }, [image]);
 
+  const resetAI = () => {
+    setAiResult(null);
+    setSeverity("");
+    setAiError("");
+  };
+
   const handleImageChange = (event) => {
-    const selectedImage = event.target.files?.[0];
+    const selected = event.target.files?.[0];
 
     setError("");
-    setMessage("");
-    setAiError("");
-    setAiResult(null);
+    setSuccess("");
+    resetAI();
 
-    if (!selectedImage) return;
+    if (!selected) return;
 
-    if (!ALLOWED_IMAGE_TYPES.includes(selectedImage.type)) {
-      setError("Only JPG, JPEG, and PNG images are allowed.");
+    if (!["image/jpeg", "image/png"].includes(selected.type)) {
+      setError("Choose a JPG, JPEG, or PNG image.");
       event.target.value = "";
       setImage(null);
       return;
     }
 
-    if (selectedImage.size > MAX_IMAGE_SIZE) {
-      setError("Image size must be less than 5 MB.");
+    if (selected.size > 5 * 1024 * 1024) {
+      setError("The image must be smaller than 5 MB.");
       event.target.value = "";
       setImage(null);
       return;
     }
 
-    setImage(selectedImage);
+    setImage(selected);
   };
 
   const removeImage = () => {
     setImage(null);
-    setAiResult(null);
-    setAiError("");
-    setMessage("");
+    resetAI();
 
-    const cameraInput = document.getElementById("roadImageCamera");
-    const galleryInput = document.getElementById("roadImageGallery");
-
-    if (cameraInput) cameraInput.value = "";
-    if (galleryInput) galleryInput.value = "";
+    ["roadImageCamera", "roadImageGallery"].forEach((id) => {
+      const input = document.getElementById(id);
+      if (input) input.value = "";
+    });
   };
 
   const getLocation = () => {
     setError("");
-    setMessage("");
+    setSuccess("");
 
     if (!navigator.geolocation) {
-      setError("Geolocation is not supported by your browser.");
+      setError("Your browser does not support location detection.");
+      return;
+    }
+
+    if (!window.isSecureContext) {
+      setError(
+        "GPS requires a secure connection. Open the application through localhost or HTTPS."
+      );
       return;
     }
 
@@ -96,73 +128,84 @@ function ReportDamage() {
         const longitude = position.coords.longitude;
 
         setCoordinates({ latitude, longitude });
-        setLocation(
-          `Latitude: ${latitude.toFixed(6)}, Longitude: ${longitude.toFixed(6)}`
-        );
+
+        const gpsText = `Latitude: ${latitude.toFixed(6)}, Longitude: ${longitude.toFixed(6)}`;
+
+        setLocation((previous) => {
+          // Preserve a manually entered street address or landmark.
+          if (
+            previous.trim() &&
+            !previous.trim().startsWith("Latitude:")
+          ) {
+            return previous;
+          }
+
+          return gpsText;
+        });
+
         setLocationLoading(false);
       },
-      (locationError) => {
-        if (locationError.code === 1) {
-          setError("Location permission denied. Please allow location access.");
-        } else if (locationError.code === 2) {
-          setError("Unable to determine your location.");
-        } else if (locationError.code === 3) {
-          setError("Location request timed out.");
-        } else {
-          setError("Unable to get your location.");
-        }
+      (err) => {
+        const messages = {
+          1: "Location permission was denied. Allow location access in your browser settings.",
+          2: "Your location could not be determined. Check your device location settings.",
+          3: "Location request timed out. Please try again.",
+        };
 
+        setError(messages[err.code] || "Unable to detect your location.");
         setLocationLoading(false);
       },
       {
         enableHighAccuracy: true,
-        timeout: 10000,
+        timeout: 20000,
         maximumAge: 0,
       }
     );
   };
 
   const getComplaintTitle = () => {
-    const titles = {
-      pothole: "Pothole Road Damage",
-      crack: "Road Crack",
-      waterlogging: "Waterlogging",
-      broken_marking: "Broken Road Marking",
-      road_erosion: "Road Erosion",
-      surface_damage: "Road Surface Damage",
-      other: "Road Damage",
-    };
+    const selected = DAMAGE_TYPES.find(
+      (item) => item.value === damageType
+    );
 
-    return titles[damageType] || "Road Damage";
+    return selected ? selected.label : "Road Damage";
   };
 
   const handleDetectDamage = async () => {
     setError("");
-    setMessage("");
+    setSuccess("");
     setAiError("");
-    setAiResult(null);
+    resetAI();
 
     if (!image) {
-      setError("Please take a photo or select a road image first.");
+      setAiError("Upload a road image before running AI detection.");
       return;
     }
 
     setDetecting(true);
 
     try {
-      const formData = new FormData();
-      formData.append("image", image);
+      const body = new FormData();
+      body.append("image", image);
 
       const response = await fetch(`${AI_URL}/detect`, {
         method: "POST",
-        body: formData,
+        body,
       });
 
-      const data = await response.json();
+      let data;
+
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error("The AI service returned an invalid response.");
+      }
 
       if (!response.ok || !data.success || !data.result) {
         throw new Error(
-          data.error || "AI detection failed. Please try again."
+          data.error ||
+            data.message ||
+            "AI detection could not be completed."
         );
       }
 
@@ -170,32 +213,39 @@ function ReportDamage() {
 
       if (
         typeof result.damage_detected !== "boolean" ||
-        !Number.isInteger(result.total_detections) ||
-        !Array.isArray(result.detections)
+        !Array.isArray(result.detections) ||
+        !Number.isInteger(result.total_detections)
       ) {
         throw new Error("The AI service returned an unexpected response.");
       }
 
-      if (
-        result.damage_detected !== true ||
-        result.total_detections <= 0 ||
-        result.detections.length === 0
-      ) {
-        setAiResult(null);
+      setAiResult(result);
+
+      if (!result.damage_detected || result.total_detections <= 0) {
+        setAiError("No road damage was detected. Try a clearer image.");
+        return;
+      }
+
+      const detectedSeverity = VALID_SEVERITIES.find(
+        (value) =>
+          value.toLowerCase() ===
+          String(result.estimated_severity || "").trim().toLowerCase()
+      );
+
+      if (!detectedSeverity) {
         setAiError(
-          "No road damage was detected. Please upload a clear image showing a pothole or other supported road damage."
+          "Damage was detected, but a valid severity was not returned."
         );
         return;
       }
 
-      setAiResult(result);
-      setMessage("Road damage detected. Please review the AI results.");
-    } catch (detectionError) {
-      console.error("AI detection error:", detectionError);
+      setSeverity(detectedSeverity);
+    } catch (err) {
+      console.error("AI detection failed:", err);
 
       setAiError(
-        detectionError.message ||
-          "Unable to connect to the AI service. Check that Flask is running on port 5001."
+        err.message ||
+          "Could not connect to the AI service. Check that it is running on port 5001."
       );
     } finally {
       setDetecting(false);
@@ -205,7 +255,7 @@ function ReportDamage() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
-    setMessage("");
+    setSuccess("");
 
     const token = localStorage.getItem("token");
 
@@ -215,63 +265,64 @@ function ReportDamage() {
     }
 
     if (!damageType) {
-      setError("Please select a damage type.");
+      setError("Please select the type of road damage.");
       return;
     }
 
     if (!image) {
-      setError("Please take a photo or upload an image of the damaged road.");
+      setError("Please upload a road damage image.");
       return;
     }
 
     if (
       !aiResult ||
-      aiResult.damage_detected !== true ||
-      !Number.isInteger(aiResult.total_detections) ||
-      aiResult.total_detections <= 0 ||
-      !Array.isArray(aiResult.detections) ||
-      aiResult.detections.length === 0
+      !aiResult.damage_detected ||
+      !VALID_SEVERITIES.includes(severity)
     ) {
-      setError(
-        "Please run AI detection and upload an image with detected road damage before submitting."
-      );
+      setError("Please complete a successful AI damage detection first.");
       return;
     }
 
     if (!coordinates) {
-      setError("Please detect your GPS location before submitting.");
+      setError("Please capture the GPS location before submitting.");
       return;
     }
 
     if (!description.trim()) {
-      setError("Please enter a description.");
+      setError("Please describe the road damage.");
       return;
     }
 
     setSubmitting(true);
 
     try {
-      const formData = new FormData();
+      const body = new FormData();
 
-      formData.append("title", getComplaintTitle());
-      formData.append("description", description.trim());
-      formData.append("damageType", damageType);
-      formData.append("severity", severity);
-      formData.append("latitude", String(coordinates.latitude));
-      formData.append("longitude", String(coordinates.longitude));
-      formData.append("location", location);
-      formData.append("image", image);
-      formData.append("aiDetection", JSON.stringify(aiResult));
+      body.append("title", getComplaintTitle());
+      body.append("description", description.trim());
+      body.append("damageType", damageType);
+      body.append("severity", severity);
+      body.append("latitude", String(coordinates.latitude));
+      body.append("longitude", String(coordinates.longitude));
+      body.append("location", location);
+      body.append("image", image);
+      body.append("aiDetection", JSON.stringify(aiResult));
 
       const response = await fetch(`${API_URL}/complaints`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
         },
-        body: formData,
+        body,
       });
 
-      const data = await response.json();
+      let data;
+
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error("The server returned an invalid response.");
+      }
 
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) {
@@ -281,311 +332,481 @@ function ReportDamage() {
           return;
         }
 
-        throw new Error(data.message || "Failed to submit complaint.");
+        throw new Error(data.message || "Unable to submit the complaint.");
       }
 
-      setMessage("Complaint submitted successfully with AI detection results!");
-
-      setDamageType("");
-      setSeverity("Medium");
-      setImage(null);
-      setLocation("");
-      setCoordinates(null);
-      setDescription("");
-      setAiResult(null);
-      setAiError("");
-
-      const cameraInput = document.getElementById("roadImageCamera");
-      const galleryInput = document.getElementById("roadImageGallery");
-
-      if (cameraInput) cameraInput.value = "";
-      if (galleryInput) galleryInput.value = "";
+      setSuccess("Your road damage report was submitted successfully.");
 
       window.setTimeout(() => {
         navigate("/complaints");
-      }, 1500);
-    } catch (submitError) {
-      console.error("Complaint submission error:", submitError);
+      }, 1200);
+    } catch (err) {
+      console.error("Complaint submission failed:", err);
       setError(
-        submitError.message || "Unable to submit complaint. Please try again."
+        err.message || "Unable to submit your report. Please try again."
       );
     } finally {
       setSubmitting(false);
     }
   };
 
+  const mapUrl = coordinates
+    ? `https://www.google.com/maps?q=${coordinates.latitude},${coordinates.longitude}`
+    : null;
+
+  const checklist = [
+    { label: "Upload a clear road photo", done: Boolean(image) },
+    {
+      label: "Complete AI assessment",
+      done: Boolean(
+        aiResult?.damage_detected && VALID_SEVERITIES.includes(severity)
+      ),
+    },
+    { label: "Capture GPS location", done: Boolean(coordinates) },
+    { label: "Add a description", done: Boolean(description.trim()) },
+  ];
+
+  const canSubmit =
+    Boolean(damageType) &&
+    Boolean(image) &&
+    Boolean(coordinates) &&
+    Boolean(description.trim()) &&
+    Boolean(aiResult?.damage_detected) &&
+    VALID_SEVERITIES.includes(severity);
+
   return (
     <>
       <Navbar />
 
-      <div className="back-button-wrapper">
-  <button
-    type="button"
-    className="back-button"
-    onClick={() => navigate("/dashboard")}
-  >
-    ← Back to Dashboard
-  </button>
-</div>
+      <main className="rd-page">
+        <div className="rd-shell">
+          <button
+            type="button"
+            className="rd-back"
+            onClick={() => navigate(-1)}
+          >
+            <FaArrowLeft /> Back
+          </button>
 
-      <div className="report-container">
-        <div className="report-card">
-          <h1>Report Road Damage</h1>
-
-          <p className="report-subtitle">
-            Help improve your community by reporting damaged roads.
-          </p>
-
-          {error && (
-            <div className="report-error" role="alert">
-              {error}
-            </div>
-          )}
-
-          {message && (
-            <div className="report-success" role="status">
-              {message}
-            </div>
-          )}
-
-          {aiError && (
-            <div
-              role="alert"
-              style={{
-                color: "#b00020",
-                backgroundColor: "#ffe6e6",
-                border: "1px solid #f5b5b5",
-                borderRadius: "8px",
-                padding: "12px",
-                marginBottom: "15px",
-              }}
-            >
-              {aiError}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit}>
-            <div className="form-group">
-              <label htmlFor="damageType">Damage Type</label>
-              <select
-                id="damageType"
-                value={damageType}
-                onChange={(event) => setDamageType(event.target.value)}
-                disabled={submitting}
-                required
-              >
-                <option value="">Select damage type</option>
-                <option value="pothole">Pothole</option>
-                <option value="crack">Road Crack</option>
-                <option value="waterlogging">Waterlogging</option>
-                <option value="broken_marking">Broken Road Marking</option>
-                <option value="road_erosion">Road Erosion</option>
-                <option value="surface_damage">Surface Damage</option>
-                <option value="other">Other</option>
-              </select>
+          <header className="rd-header">
+            <div className="rd-header-icon">
+              <FaMapMarkerAlt />
             </div>
 
-            <div className="form-group">
-              <label htmlFor="severity">Reported Severity</label>
-              <select
-                id="severity"
-                value={severity}
-                onChange={(event) => setSeverity(event.target.value)}
-                disabled={submitting}
-              >
-                <option value="Low">Low</option>
-                <option value="Medium">Medium</option>
-                <option value="High">High</option>
-                <option value="Critical">Critical</option>
-              </select>
+            <div className="rd-header-copy">
+              <p className="rd-eyebrow">
+                TRACK MY STREET / CITIZEN PORTAL
+              </p>
+              <h1>Report road damage</h1>
+              <p className="rd-subtitle">
+                Help make our streets safer. Report road issues with a photo,
+                GPS location, and AI-assisted assessment.
+              </p>
             </div>
+          </header>
 
-            <div className="form-group">
-              <label htmlFor="roadImageCamera">
-                Take a Road Photo Using Camera
-              </label>
+          <div className="rd-layout">
+            <section className="rd-main-card">
+              <div className="rd-card-heading">
+                <div>
+                  <h2>Report details</h2>
+                  <p>Complete each step to submit your report.</p>
+                </div>
+                <span className="rd-required-note">
+                  <span>*</span> Required
+                </span>
+              </div>
 
-              <input
-                id="roadImageCamera"
-                type="file"
-                accept="image/jpeg,image/png"
-                capture="environment"
-                onChange={handleImageChange}
-                disabled={submitting || detecting}
-              />
-
-              <label
-                htmlFor="roadImageGallery"
-                style={{ display: "block", marginTop: "16px" }}
-              >
-                Or Upload from Gallery / Computer
-              </label>
-
-              <input
-                id="roadImageGallery"
-                type="file"
-                accept="image/jpeg,image/png"
-                onChange={handleImageChange}
-                disabled={submitting || detecting}
-              />
-
-              {image && imagePreview && (
-                <div className="image-preview">
-                  <img src={imagePreview} alt="Selected road damage" />
-                  <p>{image.name}</p>
-
-                  <button
-                    type="button"
-                    className="location-btn"
-                    onClick={removeImage}
-                    disabled={submitting || detecting}
-                  >
-                    Remove Image
-                  </button>
+              {error && (
+                <div className="rd-alert rd-alert-error" role="alert">
+                  <FaExclamationCircle />
+                  <span>{error}</span>
                 </div>
               )}
 
-              <button
-                type="button"
-                className="submit-btn"
-                onClick={handleDetectDamage}
-                disabled={!image || detecting || submitting}
-                style={{ marginTop: "12px" }}
-              >
-                {detecting
-                  ? "Analyzing Image..."
-                  : "Detect Road Damage with AI"}
-              </button>
+              {success && (
+                <div className="rd-alert rd-alert-success" role="status">
+                  <FaCheckCircle />
+                  <span>{success}</span>
+                </div>
+              )}
 
-              {aiResult && (
-                <div
-                  className="ai-result"
-                  style={{
-                    marginTop: "16px",
-                    padding: "16px",
-                    border: "1px solid #d7e3ef",
-                    borderRadius: "10px",
-                  }}
-                >
-                  <h3>AI Detection Results</h3>
-
-                  <p>
-                    <strong>Damage detected:</strong>{" "}
-                    {aiResult.damage_detected ? "Yes" : "No"}
-                  </p>
-
-                  <p>
-                    <strong>Total detections:</strong>{" "}
-                    {aiResult.total_detections}
-                  </p>
-
-                  {aiResult.detections.length > 0 && (
-                    <ul>
-                      {aiResult.detections.map((detection, index) => (
-                        <li key={`${detection.class}-${index}`}>
-                          {detection.class} —{" "}
-                          {(Number(detection.confidence || 0) * 100).toFixed(1)}
-                          % confidence
-                          {detection.confidence_label
-                            ? ` (${detection.confidence_label} confidence)`
-                            : ""}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-
-                  {aiResult.annotated_image && (
+              <form onSubmit={handleSubmit}>
+                <section className="rd-section">
+                  <div className="rd-section-title">
+                    <span className="rd-step">01</span>
                     <div>
-                      <h4>Annotated Image</h4>
-                      <img
-                        src={`${AI_URL}${aiResult.annotated_image}`}
-                        alt="AI road damage detections"
-                        style={{
-                          display: "block",
-                          width: "100%",
-                          maxWidth: "600px",
-                          height: "auto",
-                          borderRadius: "8px",
-                        }}
+                      <h3>Damage information</h3>
+                      <p>What issue did you observe?</p>
+                    </div>
+                  </div>
+
+                  <div className="rd-field">
+                    <label htmlFor="damageType">
+                      Type of damage <span>*</span>
+                    </label>
+                    <select
+                      id="damageType"
+                      value={damageType}
+                      onChange={(event) => setDamageType(event.target.value)}
+                      disabled={submitting}
+                      required
+                    >
+                      <option value="">Select damage type</option>
+                      {DAMAGE_TYPES.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </section>
+
+                <section className="rd-section">
+                  <div className="rd-section-title">
+                    <span className="rd-step">02</span>
+                    <div>
+                      <h3>Road photo and AI assessment</h3>
+                      <p>
+                        Upload a clear image. AI will analyze it for visible
+                        road damage.
+                      </p>
+                    </div>
+                  </div>
+
+                  {!image ? (
+                    <div className="rd-upload">
+                      <div className="rd-upload-icon">
+                        <FaCloudUploadAlt />
+                      </div>
+                      <h4>Upload a road damage photo</h4>
+                      <p>
+                        JPG or PNG, maximum 5 MB. Capture the damage from a
+                        safe position.
+                      </p>
+
+                      <div className="rd-upload-actions">
+                        <label
+                          htmlFor="roadImageCamera"
+                          className="rd-button rd-button-secondary"
+                        >
+                          <FaCamera /> Take photo
+                        </label>
+                        <label
+                          htmlFor="roadImageGallery"
+                          className="rd-button rd-button-primary"
+                        >
+                          <FaUpload /> Choose image
+                        </label>
+                      </div>
+
+                      <input
+                        id="roadImageCamera"
+                        className="rd-hidden-input"
+                        type="file"
+                        accept="image/jpeg,image/png"
+                        capture="environment"
+                        onChange={handleImageChange}
+                        disabled={submitting || detecting}
                       />
+
+                      <input
+                        id="roadImageGallery"
+                        className="rd-hidden-input"
+                        type="file"
+                        accept="image/jpeg,image/png"
+                        onChange={handleImageChange}
+                        disabled={submitting || detecting}
+                      />
+                    </div>
+                  ) : (
+                    <div className="rd-image-card">
+                      <div className="rd-image-preview">
+                        <img
+                          src={imagePreview}
+                          alt="Preview of uploaded road damage"
+                        />
+                        <span className="rd-image-badge">
+                          <FaCheckCircle /> Photo uploaded
+                        </span>
+                      </div>
+
+                      <div className="rd-image-info">
+                        <div>
+                          <strong>{image.name}</strong>
+                          <p>
+                            {(image.size / 1024 / 1024).toFixed(2)} MB · Image
+                            ready for analysis
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="rd-icon-button"
+                          onClick={removeImage}
+                          aria-label="Remove image"
+                          title="Remove image"
+                          disabled={submitting || detecting}
+                        >
+                          <FaTrash />
+                        </button>
+                      </div>
                     </div>
                   )}
 
-                  <p style={{ fontSize: "13px", color: "#555" }}>
-                    AI predictions are assistive results and should be reviewed
-                    before deciding the actual damage severity.
+                  <div className="rd-ai-panel">
+                    <div className="rd-ai-heading">
+                      <div className="rd-ai-symbol">
+                        <FaShieldAlt />
+                      </div>
+                      <div>
+                        <h4>AI damage assessment</h4>
+                        <p>
+                          Run the image analysis to detect damage and estimate
+                          severity before submitting.
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="rd-button rd-button-primary rd-ai-button"
+                      onClick={handleDetectDamage}
+                      disabled={!image || detecting || submitting}
+                    >
+                      {detecting ? (
+                        <>
+                          <span className="rd-spinner" />
+                          Analyzing photo...
+                        </>
+                      ) : (
+                        <>
+                          <FaShieldAlt /> Analyze with AI
+                        </>
+                      )}
+                    </button>
+
+                    {aiError && (
+                      <div className="rd-alert rd-alert-error" role="alert">
+                        <FaExclamationCircle />
+                        <span>{aiError}</span>
+                      </div>
+                    )}
+
+                    {aiResult?.damage_detected &&
+                      VALID_SEVERITIES.includes(severity) && (
+                        <div className="rd-ai-result" role="status">
+                          <div>
+                            <span className="rd-result-label">
+                              Estimated severity
+                            </span>
+                            <strong
+                              className={`rd-severity rd-severity-${severity.toLowerCase()}`}
+                            >
+                              {severity}
+                            </strong>
+                          </div>
+
+                          <div className="rd-result-count">
+                            <span className="rd-result-label">
+                              Detected objects
+                            </span>
+                            <strong>{aiResult.total_detections}</strong>
+                          </div>
+
+                          <span className="rd-ai-verified">
+                            <FaCheckCircle /> Analysis complete
+                          </span>
+                        </div>
+                      )}
+                  </div>
+                </section>
+
+                <section className="rd-section">
+                  <div className="rd-section-title">
+                    <span className="rd-step">03</span>
+                    <div>
+                      <h3>Road location</h3>
+                      <p>
+                        Capture your GPS coordinates and add a street or
+                        landmark if known.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rd-location-box">
+                    <div className="rd-location-symbol">
+                      <FaMapMarkerAlt />
+                    </div>
+
+                    <div className="rd-location-content">
+                      <strong>
+                        {coordinates
+                          ? "GPS location captured"
+                          : "Location not captured yet"}
+                      </strong>
+                      <p>
+                        {coordinates
+                          ? `${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)}`
+                          : "Allow browser location access to identify the affected road."}
+                      </p>
+
+                      {mapUrl && (
+                        <a
+                          href={mapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rd-map-link"
+                        >
+                          Preview on Google Maps <FaExternalLinkAlt />
+                        </a>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="rd-button rd-button-secondary rd-location-button"
+                      onClick={getLocation}
+                      disabled={locationLoading || submitting}
+                    >
+                      <FaCrosshairs />
+                      {locationLoading
+                        ? "Locating..."
+                        : coordinates
+                          ? "Refresh GPS"
+                          : "Use my location"}
+                    </button>
+                  </div>
+
+                  <div className="rd-field rd-location-manual">
+                    <label htmlFor="location">
+                      Street name or landmark <span className="rd-optional">(optional)</span>
+                    </label>
+                    <input
+                      id="location"
+                      type="text"
+                      value={location}
+                      onChange={(event) => setLocation(event.target.value)}
+                      placeholder="e.g. Near bus stand, Main Road"
+                      disabled={submitting}
+                    />
+                    <small>
+                      This helps authorities identify the road more easily.
+                      GPS capture is still required.
+                    </small>
+                  </div>
+                </section>
+
+                <section className="rd-section rd-last-section">
+                  <div className="rd-section-title">
+                    <span className="rd-step">04</span>
+                    <div>
+                      <h3>Description</h3>
+                      <p>
+                        Share details that can help the inspection team.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rd-field">
+                    <label htmlFor="description">
+                      Describe the issue <span>*</span>
+                    </label>
+                    <textarea
+                      id="description"
+                      rows={4}
+                      value={description}
+                      onChange={(event) => setDescription(event.target.value)}
+                      placeholder="Describe the damage, nearby landmarks, or any safety risk."
+                      maxLength={1000}
+                      disabled={submitting}
+                      required
+                    />
+                    <small className="rd-character-count">
+                      {description.length}/1000 characters
+                    </small>
+                  </div>
+                </section>
+
+                <div className="rd-form-footer">
+                  <p>
+                    <FaShieldAlt />
+                    Submit accurate information. Take photos from a safe
+                    position and never enter moving traffic.
+                  </p>
+                  <button
+                    type="submit"
+                    className="rd-button rd-button-submit"
+                    disabled={submitting || detecting || !canSubmit}
+                  >
+                    {submitting
+                      ? "Submitting report..."
+                      : "Submit road damage report"}
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <aside className="rd-sidebar">
+              <div className="rd-sidebar-card">
+                <div className="rd-sidebar-heading">
+                  <span className="rd-sidebar-heading-icon">
+                    <FaCheckCircle />
+                  </span>
+                  <div>
+                    <h3>Submission checklist</h3>
+                    <p>Complete all required steps.</p>
+                  </div>
+                </div>
+
+                <ul className="rd-checklist">
+                  {checklist.map((item) => (
+                    <li
+                      key={item.label}
+                      className={item.done ? "is-complete" : ""}
+                    >
+                      <FaCheckCircle />
+                      <span>{item.label}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="rd-progress-track">
+                  <div
+                    className="rd-progress-fill"
+                    style={{
+                      width: `${(checklist.filter((item) => item.done).length / checklist.length) * 100}%`,
+                    }}
+                  />
+                </div>
+                <p className="rd-progress-label">
+                  {checklist.filter((item) => item.done).length} of{" "}
+                  {checklist.length} steps completed
+                </p>
+
+                <div className="rd-sidebar-note">
+                  <FaExclamationCircle />
+                  <p>
+                    For your safety, photograph road hazards from the pavement
+                    or another safe location.
                   </p>
                 </div>
-              )}
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="location">Location</label>
-
-              <div className="location-input">
-                <input
-                  id="location"
-                  type="text"
-                  value={location}
-                  onChange={(event) => setLocation(event.target.value)}
-                  placeholder="Enter road location"
-                  disabled={submitting}
-                />
-
-                <button
-                  type="button"
-                  className="location-btn"
-                  onClick={getLocation}
-                  disabled={locationLoading || submitting}
-                >
-                  {locationLoading
-                    ? "Detecting..."
-                    : "📍 Use My Location"}
-                </button>
               </div>
 
-              {coordinates && (
-                <div className="coordinates">
-                  <strong>Location detected</strong>
-                  <p>Latitude: {coordinates.latitude.toFixed(6)}</p>
-                  <p>Longitude: {coordinates.longitude.toFixed(6)}</p>
+              <div className="rd-sidebar-card rd-help-card">
+                <div className="rd-help-icon">
+                  <FaMapMarkerAlt />
                 </div>
-              )}
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="description">Description</label>
-              <textarea
-                id="description"
-                rows="5"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="Describe the road damage..."
-                disabled={submitting}
-                required
-              />
-            </div>
-
-            {damageType &&
-              image &&
-              aiResult?.damage_detected === true &&
-              coordinates &&
-              description.trim() && (
-                <p className="form-message">
-                  Complaint details are ready to be submitted.
+                <h3>Make your report count</h3>
+                <p>
+                  Clear photos, accurate GPS coordinates, and useful
+                  descriptions help authorities assess road hazards and
+                  prioritize inspections.
                 </p>
-              )}
-
-            <button
-              type="submit"
-              className="submit-btn"
-              disabled={submitting || detecting}
-            >
-              {submitting ? "Submitting Complaint..." : "Submit Complaint"}
-            </button>
-          </form>
+              </div>
+            </aside>
+          </div>
         </div>
-      </div>
+      </main>
     </>
   );
 }

@@ -7,6 +7,7 @@ import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
 import ReportDamage from "./pages/ReportDamage";
 import MyComplaints from "./pages/MyComplaints";
+import ComplaintDetails from "./pages/ComplaintDetails";
 import Notifications from "./pages/Notifications";
 import Profile from "./pages/Profile";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -21,7 +22,7 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
 
-      {/* Administrator pages */}
+      {/* Administrator */}
       <Route
         path="/admin"
         element={
@@ -31,7 +32,7 @@ function App() {
         }
       />
 
-      {/* Authority pages */}
+      {/* Authority */}
       <Route
         path="/authority"
         element={
@@ -41,7 +42,7 @@ function App() {
         }
       />
 
-      {/* Citizen pages */}
+      {/* Citizen */}
       <Route
         path="/dashboard"
         element={
@@ -70,6 +71,15 @@ function App() {
       />
 
       <Route
+        path="/complaint-tracking/:id"
+        element={
+          <ProtectedRoute allowedRole="citizen">
+            <ComplaintDetails />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/notifications"
         element={
           <ProtectedRoute allowedRole="citizen">
@@ -88,10 +98,7 @@ function App() {
       />
 
       {/* Unknown routes */}
-      <Route
-        path="*"
-        element={<Navigate to="/" replace />}
-      />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

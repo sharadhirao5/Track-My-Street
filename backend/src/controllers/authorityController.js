@@ -13,7 +13,7 @@ const ComplaintHistory =
 const {
   createNotification
 } =
-  require("../utils/notificationUtils");
+  require("../../utils/notificationUtils");
 
 
 // =====================================================

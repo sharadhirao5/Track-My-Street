@@ -11,6 +11,9 @@ import {
   FaClock,
   FaEdit,
   FaSignOutAlt,
+  FaBell,
+  FaArrowRight,
+  FaShieldAlt,
 } from "react-icons/fa";
 import "../styles/profile.css";
 
@@ -37,33 +40,50 @@ function Profile() {
     navigate("/login", { replace: true });
   };
 
+  const handleEditProfile = () => {
+    window.alert(
+      "Profile editing is not available yet."
+    );
+  };
+
   if (!user) {
     return (
       <>
         <Navbar />
 
-        <div className="back-button-wrapper">
-  <button
-    type="button"
-    className="back-button"
-    onClick={() => navigate("/dashboard")}
-  >
-    ← Back to Dashboard
-  </button>
-</div>
-
         <main className="profile-page">
+          <div className="back-button-wrapper">
+            <button
+              type="button"
+              className="back-button"
+              onClick={() => navigate("/dashboard")}
+            >
+              ← Back to Dashboard
+            </button>
+          </div>
+
           <section className="profile-header">
-            <p className="profile-label">MY PROFILE</p>
+            <span className="profile-label">
+              TRACK MY STREET / CITIZEN PORTAL
+            </span>
             <h1>Account Profile</h1>
-            <p>Please log in to view your account information.</p>
+            <p>
+              Please log in to view your account information.
+            </p>
           </section>
 
-          <div className="profile-content">
-            <Link to="/login" className="edit-profile-btn">
-              Go to Login
+          <section className="profile-login-card">
+            <div className="profile-login-icon">
+              <FaUser />
+            </div>
+            <h2>Login Required</h2>
+            <p>
+              Sign in to access your profile and account details.
+            </p>
+            <Link to="/login" className="profile-primary-btn">
+              Go to Login <FaArrowRight />
             </Link>
-          </div>
+          </section>
         </main>
       </>
     );
@@ -78,118 +98,190 @@ function Profile() {
       String(user.role).slice(1)
     : "Citizen";
 
+  const initials = name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+
+  const joinedDate = user.createdAt || user.created_at;
+
+  const formattedDate = joinedDate
+    ? new Date(joinedDate).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "Account active";
+
   return (
     <>
       <Navbar />
-      
-<div className="back-button-wrapper">
-  <button className="back-button" onClick={() => navigate("/dashboard")}>
-    ← Back to Dashboard
-  </button>
-</div>
-  
 
       <main className="profile-page">
+        <div className="back-button-wrapper">
+          <button
+            type="button"
+            className="back-button"
+            onClick={() => navigate("/dashboard")}
+          >
+            ← Back to Dashboard
+          </button>
+        </div>
+
         <section className="profile-header">
-          <p className="profile-label">MY PROFILE</p>
-          <h1>Account Profile</h1>
-          <p>Manage your Track My Street account information.</p>
+          <span className="profile-label">
+            TRACK MY STREET / CITIZEN PORTAL
+          </span>
+          <h1>My Profile</h1>
+          <p>
+            Manage your account information and track your activity.
+          </p>
         </section>
 
         <section className="profile-content">
-          <div className="profile-card">
-            <div className="profile-avatar">
-              <FaUser />
+          <div className="profile-sidebar">
+            <div className="profile-card">
+              <div className="profile-avatar">
+                {initials || <FaUser />}
+              </div>
+
+              <h2>{name}</h2>
+
+              <span className="profile-role">
+                <FaShieldAlt /> {role}
+              </span>
+
+              <p className="profile-card-description">
+                Track My Street member
+              </p>
+
+              <button
+                type="button"
+                className="edit-profile-btn"
+                onClick={handleEditProfile}
+              >
+                <FaEdit /> Edit Profile
+              </button>
+
+              <button
+                type="button"
+                className="logout-profile-btn"
+                onClick={handleLogout}
+              >
+                <FaSignOutAlt /> Log Out
+              </button>
             </div>
-
-            <h2>{name}</h2>
-            <p className="profile-role">{role}</p>
-
-            <button
-              type="button"
-              className="edit-profile-btn"
-              onClick={() =>
-                window.alert(
-                  "Profile editing is not available yet."
-                )
-              }
-            >
-              <FaEdit /> Edit Profile
-            </button>
-
-            <button
-              type="button"
-              className="edit-profile-btn"
-              onClick={handleLogout}
-            >
-              <FaSignOutAlt /> Log Out
-            </button>
           </div>
 
-          <div className="profile-details">
-            <h2>Personal Information</h2>
+          <div className="profile-main-content">
+            <section className="profile-details">
+              <div className="profile-section-heading">
+                <div>
+                  <span className="profile-section-label">
+                    ACCOUNT DETAILS
+                  </span>
+                  <h2>Personal Information</h2>
+                </div>
 
-            <div className="detail-item">
-              <div className="detail-icon">
-                <FaUser />
+                <div className="profile-heading-icon">
+                  <FaUser />
+                </div>
               </div>
 
-              <div>
-                <span>Full Name</span>
-                <strong>{name}</strong>
+              <div className="profile-info-grid">
+                <div className="detail-item">
+                  <div className="detail-icon">
+                    <FaUser />
+                  </div>
+                  <div className="detail-text">
+                    <span>Full Name</span>
+                    <strong>{name}</strong>
+                  </div>
+                </div>
+
+                <div className="detail-item">
+                  <div className="detail-icon">
+                    <FaEnvelope />
+                  </div>
+                  <div className="detail-text">
+                    <span>Email Address</span>
+                    <strong>{email}</strong>
+                  </div>
+                </div>
+
+                <div className="detail-item">
+                  <div className="detail-icon">
+                    <FaPhone />
+                  </div>
+                  <div className="detail-text">
+                    <span>Phone Number</span>
+                    <strong>{phone}</strong>
+                  </div>
+                </div>
+
+                <div className="detail-item">
+                  <div className="detail-icon">
+                    <FaShieldAlt />
+                  </div>
+                  <div className="detail-text">
+                    <span>Account Role</span>
+                    <strong>{role}</strong>
+                  </div>
+                </div>
               </div>
-            </div>
+            </section>
 
-            <div className="detail-item">
-              <div className="detail-icon">
-                <FaEnvelope />
+            <section className="profile-quick-links">
+              <div className="profile-section-heading">
+                <div>
+                  <span className="profile-section-label">
+                    YOUR ACTIVITY
+                  </span>
+                  <h2>Quick Access</h2>
+                </div>
+
+                <div className="profile-heading-icon">
+                  <FaClipboardList />
+                </div>
               </div>
 
-              <div>
-                <span>Email Address</span>
-                <strong>{email}</strong>
-              </div>
-            </div>
-
-            <div className="detail-item">
-              <div className="detail-icon">
-                <FaPhone />
-              </div>
-
-              <div>
-                <span>Phone Number</span>
-                <strong>{phone}</strong>
-              </div>
-            </div>
-
-            <div className="detail-item">
-              <div className="detail-icon">
-                <FaUser />
-              </div>
-
-              <div>
-                <span>Account Role</span>
-                <strong>{role}</strong>
-              </div>
-            </div>
-
-            <div className="profile-quick-links">
-              <h2>My Activity</h2>
-
-              <Link to="/complaints">
-                <FaClipboardList /> My Complaints
+              <Link to="/complaints" className="profile-activity-link">
+                <div className="activity-link-icon">
+                  <FaClipboardList />
+                </div>
+                <div className="activity-link-text">
+                  <strong>My Complaints</strong>
+                  <span>View your reported road issues</span>
+                </div>
+                <FaArrowRight className="activity-arrow" />
               </Link>
 
-              <Link to="/notifications">
-                <FaClock /> Notifications
+              <Link
+                to="/notifications"
+                className="profile-activity-link"
+              >
+                <div className="activity-link-icon">
+                  <FaBell />
+                </div>
+                <div className="activity-link-text">
+                  <strong>Notifications</strong>
+                  <span>Check updates about your reports</span>
+                </div>
+                <FaArrowRight className="activity-arrow" />
               </Link>
-
-              <Link to="/dashboard">
-                <FaCheckCircle /> Dashboard
-              </Link>
-            </div>
+            </section>
           </div>
         </section>
+
+        <footer className="profile-footer">
+          <FaShieldAlt />
+          <span>
+            Track My Street — Building safer roads through citizen
+            participation.
+          </span>
+        </footer>
       </main>
     </>
   );

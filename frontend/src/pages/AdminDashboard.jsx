@@ -421,7 +421,7 @@ function AdminDashboard() {
               className={`admin-stat-card ${item.className}`}
             >
               <p>{item.label}</p>
-              <h3>{item.value}</h3>
+              <h2>{item.value}</h2>
             </article>
           ))}
         </section>
@@ -537,7 +537,7 @@ function AdminDashboard() {
 
                       <td>
                         <span
-                          className={`admin-severity-badge admin-severity-${String(
+                          className={`admin-severity admin-severity-${String(
                             complaint.severity || "unknown"
                           ).toLowerCase()}`}
                         >

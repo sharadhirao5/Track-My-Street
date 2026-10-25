@@ -8,66 +8,84 @@ BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "models" / "best.pt"
 OUTPUT_DIR = BASE_DIR / "uploads" / "results"
 
-CONFIDENCE_THRESHOLD = 0.50
+CONFIDENCE_THRESHOLD = 0.45
 NMS_IOU_THRESHOLD = 0.45
 MAX_DETECTIONS = 30
 
-# Only allow classes representing potholes.
-# Add another name only if it exists in your dataset.
-ROAD_DAMAGE_CLASSES = {
-    "pothole",
-    "potholes",
-}
+ROAD_DAMAGE_CLASSES = {"pothole", "potholes"}
+SEVERITY_LEVELS = ["Low", "Medium", "High", "Critical"]
 
-if not MODEL_PATH.is_file():
-    raise FileNotFoundError(
-        f"Trained YOLO model not found at: {MODEL_PATH}"
-    )
+if not MODEL_PATH.exists():
+    raise FileNotFoundError(f"YOLO model not found: {MODEL_PATH}")
 
 model = YOLO(str(MODEL_PATH))
 
 print("YOLO model loaded:", MODEL_PATH)
-print("Model class names:", model.names)
+print("Model classes:", model.names)
 
 
 def get_class_name(class_id):
-    """Return the normalized name for a model class."""
-
     if isinstance(model.names, dict):
         name = model.names.get(class_id, str(class_id))
     else:
-        name = (
-            model.names[class_id]
-            if 0 <= class_id < len(model.names)
-            else str(class_id)
-        )
+        name = model.names[class_id]
 
     return str(name).strip().lower().replace("-", "_").replace(" ", "_")
 
 
-def detect_potholes(image_path, output_dir=None):
-    """Detect potholes, filter unsupported classes, and save the image."""
+def estimate_severity(detections, image_width, image_height):
+    """
+    Heuristic severity estimate based on the largest detected
+    pothole box relative to the image and the number of detections.
+    """
 
-    image_path = Path(image_path).resolve()
+    if not detections or image_width <= 0 or image_height <= 0:
+        return None
+
+    image_area = image_width * image_height
+    largest_area_ratio = 0.0
+
+    for detection in detections:
+        box = detection["bounding_box"]
+
+        width = max(0, box["x2"] - box["x1"])
+        height = max(0, box["y2"] - box["y1"])
+
+        ratio = (width * height) / image_area
+        largest_area_ratio = max(largest_area_ratio, ratio)
+
+    if largest_area_ratio >= 0.15:
+        severity = "Critical"
+    elif largest_area_ratio >= 0.05:
+        severity = "High"
+    elif largest_area_ratio >= 0.01:
+        severity = "Medium"
+    else:
+        severity = "Low"
+
+    # Four or more detections increase the estimate by one level.
+    if len(detections) >= 4:
+        index = SEVERITY_LEVELS.index(severity)
+        severity = SEVERITY_LEVELS[
+            min(index + 1, len(SEVERITY_LEVELS) - 1)
+        ]
+
+    return severity
+
+
+def detect_potholes(image_path, output_dir=None):
+    image_path = Path(image_path)
 
     if not image_path.is_file():
-        raise FileNotFoundError(
-            f"Input image not found: {image_path}"
-        )
+        raise FileNotFoundError(f"Image not found: {image_path}")
 
     image = cv2.imread(str(image_path))
 
     if image is None:
-        raise ValueError(
-            "The uploaded file is not a readable image."
-        )
+        raise ValueError("Could not read the uploaded image.")
 
-    destination = (
-        Path(output_dir).resolve()
-        if output_dir
-        else OUTPUT_DIR
-    )
-    destination.mkdir(parents=True, exist_ok=True)
+    output_folder = Path(output_dir) if output_dir else OUTPUT_DIR
+    output_folder.mkdir(parents=True, exist_ok=True)
 
     results = model.predict(
         source=image,
@@ -78,89 +96,85 @@ def detect_potholes(image_path, output_dir=None):
     )
 
     detections = []
-    annotated_path = None
 
     for result in results:
-        if result.boxes is not None:
-            for box in result.boxes:
-                class_id = int(box.cls[0].item())
-                confidence = float(box.conf[0].item())
-                class_name = get_class_name(class_id)
+        if result.boxes is None:
+            continue
 
-                # Reject classes not labelled as potholes.
-                if class_name not in ROAD_DAMAGE_CLASSES:
-                    continue
+        for box in result.boxes:
+            class_id = int(box.cls[0].item())
+            class_name = get_class_name(class_id)
+            confidence = float(box.conf[0].item())
 
-                x1, y1, x2, y2 = box.xyxy[0].tolist()
+            # Ignore classes outside the pothole scope.
+            if class_name not in ROAD_DAMAGE_CLASSES:
+                continue
 
-                if confidence >= 0.80:
-                    confidence_label = "High"
-                elif confidence >= 0.65:
-                    confidence_label = "Medium"
-                else:
-                    confidence_label = "Low"
+            x1, y1, x2, y2 = box.xyxy[0].tolist()
 
-                detections.append({
-                    "class": class_name,
-                    "confidence": round(confidence, 4),
-                    "confidence_label": confidence_label,
-                    "severity": confidence_label,
-                    "bounding_box": {
-                        "x1": round(x1, 2),
-                        "y1": round(y1, 2),
-                        "x2": round(x2, 2),
-                        "y2": round(y2, 2),
-                    },
-                })
-
-                print(
-                    f"Accepted pothole: {confidence:.1%} confidence"
-                )
-
-        # Draw only the accepted detections, not every raw prediction.
-        annotated_image = image.copy()
-
-        for detection in detections:
-            box = detection["bounding_box"]
-            x1, y1 = int(box["x1"]), int(box["y1"])
-            x2, y2 = int(box["x2"]), int(box["y2"])
-
-            label = (
-                f'{detection["class"]} '
-                f'{detection["confidence"]:.2f}'
+            confidence_label = (
+                "High" if confidence >= 0.80
+                else "Medium" if confidence >= 0.65
+                else "Low"
             )
 
-            cv2.rectangle(
-                annotated_image,
-                (x1, y1),
-                (x2, y2),
-                (255, 0, 0),
-                2,
-            )
+            detections.append({
+                "class": class_name,
+                "confidence": round(confidence, 4),
+                "confidence_label": confidence_label,
+                "bounding_box": {
+                    "x1": round(x1, 2),
+                    "y1": round(y1, 2),
+                    "x2": round(x2, 2),
+                    "y2": round(y2, 2),
+                },
+            })
 
-            cv2.putText(
-                annotated_image,
-                label,
-                (x1, max(y1 - 8, 20)),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                (255, 0, 0),
-                2,
-                cv2.LINE_AA,
-            )
+    estimated_severity = estimate_severity(
+        detections,
+        image_width=image.shape[1],
+        image_height=image.shape[0],
+    )
 
-        output_path = destination / f"detected_{image_path.name}"
+    print("Potholes detected:", len(detections))
+    print("Calculated severity:", estimated_severity)
 
-        if cv2.imwrite(str(output_path), annotated_image):
-            annotated_path = str(output_path)
-        else:
-            raise OSError(
-                f"Could not save annotated image: {output_path}"
-            )
+    annotated_image = image.copy()
+
+    for detection in detections:
+        box = detection["bounding_box"]
+        x1, y1 = int(box["x1"]), int(box["y1"])
+        x2, y2 = int(box["x2"]), int(box["y2"])
+
+        label = (
+            f'{detection["class"]} '
+            f'{detection["confidence"]:.2f}'
+        )
+
+        cv2.rectangle(
+            annotated_image, (x1, y1), (x2, y2), (255, 0, 0), 2
+        )
+
+        cv2.putText(
+            annotated_image,
+            label,
+            (x1, max(y1 - 8, 20)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.6,
+            (255, 0, 0),
+            2,
+            cv2.LINE_AA,
+        )
+
+    output_path = output_folder / f"detected_{image_path.name}"
+
+    if not cv2.imwrite(str(output_path), annotated_image):
+        raise OSError(f"Could not save result image: {output_path}")
 
     return {
         "damage_detected": len(detections) > 0,
         "total_detections": len(detections),
         "detections": detections,
-        "annotated_image": annotated_path,
+        "estimated_severity": estimated_severity,
+        "annotated_image": str(output_path),
     }

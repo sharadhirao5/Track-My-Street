@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import {
@@ -10,18 +10,20 @@ import {
   FaBell,
   FaSyncAlt,
   FaExclamationCircle,
+  FaArrowRight,
+  FaClipboardList,
+  FaEnvelopeOpen,
 } from "react-icons/fa";
+
 import "../styles/pageButtons.css";
 import "../styles/notifications.css";
 import "../styles/navbar.css";
 
 const API_URL = "http://localhost:5000/api";
 
-// Safely read and validate API responses.
 async function readApiResponse(response) {
   const contentType = response.headers.get("content-type") || "";
   const text = await response.text();
-
   let data = {};
 
   if (contentType.includes("application/json")) {
@@ -31,9 +33,8 @@ async function readApiResponse(response) {
       throw new Error("The server returned invalid JSON.");
     }
   } else {
-    const preview = text.slice(0, 160).replace(/\s+/g, " ");
     const error = new Error(
-      `API returned non-JSON data (${response.status}) at ${response.url}. ${preview}`
+      `Unexpected server response (${response.status}).`
     );
     error.status = response.status;
     throw error;
@@ -46,7 +47,6 @@ async function readApiResponse(response) {
           ? "Your session has expired. Please log in again."
           : "You do not have permission to perform this action.")
     );
-
     error.status = response.status;
     throw error;
   }
@@ -109,7 +109,6 @@ function Notifications() {
         }
 
         const response = await fetch(`${API_URL}/notifications`, {
-          method: "GET",
           headers: {
             Authorization: `Bearer ${token}`,
             Accept: "application/json",
@@ -262,6 +261,22 @@ function Notifications() {
     return <FaBell />;
   };
 
+  const getNotificationCategory = (notification) => {
+    const type = String(
+      notification.type ||
+        notification.title ||
+        notification.message ||
+        ""
+    ).toLowerCase();
+
+    if (type.includes("ai") || type.includes("detect")) return "AI assessment";
+    if (type.includes("resolv") || type.includes("complete")) return "Resolution";
+    if (type.includes("assign") || type.includes("authority")) return "Authority update";
+    if (type.includes("progress")) return "Progress update";
+
+    return "Complaint update";
+  };
+
   const getNotificationTitle = (notification) =>
     notification.title || notification.type || "Complaint Update";
 
@@ -277,12 +292,33 @@ function Notifications() {
 
     return Number.isNaN(parsedDate.getTime())
       ? String(date)
-      : parsedDate.toLocaleString();
+      : parsedDate.toLocaleString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+  };
+
+  const getComplaintId = (notification) => {
+    const value =
+      notification.complaintId ||
+      notification.complaint?._id ||
+      notification.complaint?.id;
+
+    if (value && typeof value === "object") {
+      return value._id || value.id || null;
+    }
+
+    return value || null;
   };
 
   const unreadCount = notifications.filter(
     (notification) => !notification.isRead
   ).length;
+
+  const readCount = notifications.length - unreadCount;
 
   return (
     <>
@@ -300,139 +336,243 @@ function Notifications() {
 
       <main className="notifications-page">
         <section className="notifications-header">
-          <div>
-            <p className="complaints-label">UPDATES</p>
-            <h1>Notifications</h1>
-            <p>
-              Stay informed about your reported road damage complaints.
+          <div className="notifications-hero-content">
+            <p className="complaints-label">
+              TRACK MY STREET / CITIZEN PORTAL
             </p>
 
-            {!loading && !error && (
-              <p>
-                Unread notifications: <strong>{unreadCount}</strong>
-              </p>
-            )}
+            <h1>Notifications</h1>
+
+            <p className="notifications-hero-description">
+              Stay informed about your reported road damage, AI assessments,
+              and complaint progress.
+            </p>
+
+            <div className="notifications-hero-count">
+              <FaBell />
+              <span>
+                {loading
+                  ? "Loading updates..."
+                  : `${notifications.length} notifications received`}
+              </span>
+            </div>
           </div>
 
           <div className="notification-actions">
             <button
               type="button"
-              className="page-action-button"
+              className="notification-refresh-button"
               onClick={() => fetchNotifications(true)}
               disabled={loading || refreshing}
             >
-              <FaSyncAlt />
+              <FaSyncAlt className={refreshing ? "notification-spinning" : ""} />
               {refreshing ? "Refreshing..." : "Refresh"}
             </button>
 
             <button
               type="button"
-              className="page-action-button"
+              className="notification-mark-all-button"
               onClick={markAllAsRead}
               disabled={
                 loading || unreadCount === 0 || actionLoading
               }
             >
+              <FaEnvelopeOpen />
               {actionLoading ? "Updating..." : "Mark all as read"}
             </button>
           </div>
         </section>
 
-        {error && (
-          <div
-            className="notification-message notification-error"
-            role="alert"
-          >
-            <FaExclamationCircle />
-            <span>{error}</span>
+        <section className="notification-stats">
+          <article className="notification-stat-card">
+            <div className="notification-stat-icon stat-total">
+              <FaClipboardList />
+            </div>
+            <div>
+              <p>Total notifications</p>
+              <h2>{loading ? "—" : notifications.length}</h2>
+              <span>All complaint updates</span>
+            </div>
+          </article>
 
-            {!localStorage.getItem("token") && (
-              <Link to="/login">Log in</Link>
+          <article className="notification-stat-card">
+            <div className="notification-stat-icon stat-unread">
+              <FaBell />
+            </div>
+            <div>
+              <p>Unread</p>
+              <h2>{loading ? "—" : unreadCount}</h2>
+              <span>Require your attention</span>
+            </div>
+          </article>
+
+          <article className="notification-stat-card">
+            <div className="notification-stat-icon stat-read">
+              <FaCheckCircle />
+            </div>
+            <div>
+              <p>Read</p>
+              <h2>{loading ? "—" : readCount}</h2>
+              <span>Already reviewed</span>
+            </div>
+          </article>
+        </section>
+
+        <section className="notifications-feed">
+          <div className="notifications-feed-heading">
+            <div>
+              <h2>Recent updates</h2>
+              <p>Latest notifications associated with your reports.</p>
+            </div>
+
+            {!loading && !error && (
+              <span className="notifications-feed-count">
+                {unreadCount} unread
+              </span>
             )}
+          </div>
 
-            <button
-              type="button"
-              onClick={() => fetchNotifications()}
-              disabled={loading}
+          {error && (
+            <div
+              className="notification-message notification-error"
+              role="alert"
             >
-              Try again
-            </button>
-          </div>
-        )}
+              <FaExclamationCircle />
+              <span>{error}</span>
 
-        {loading && (
-          <div className="notification-message" role="status">
-            Loading notifications...
-          </div>
-        )}
+              {!localStorage.getItem("token") && (
+                <Link to="/login">Log in</Link>
+              )}
 
-        {!loading && !error && notifications.length === 0 && (
-          <div className="notification-empty">
-            <FaBell />
-            <h2>You're all caught up!</h2>
-            <p>New complaint updates will appear here.</p>
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() => fetchNotifications()}
+                disabled={loading}
+              >
+                Try again
+              </button>
+            </div>
+          )}
 
-        {!loading && notifications.length > 0 && (
-          <section className="notifications-list">
-            {notifications.map((notification, index) => {
-              const id = notification._id || notification.id || index;
-              const isRead = Boolean(notification.isRead);
+          {loading && (
+            <div className="notification-message" role="status">
+              <FaSyncAlt className="notification-spinning" />
+              Loading your notifications...
+            </div>
+          )}
 
-              return (
-                <article
-                  key={id}
-                  className={`notification-card ${
-                    isRead ? "read" : "unread"
-                  }`}
-                >
-                  <div className="notification-icon">
-                    {getNotificationIcon(notification)}
-                  </div>
+          {!loading && !error && notifications.length === 0 && (
+            <div className="notification-empty">
+              <div className="notification-empty-icon">
+                <FaBell />
+              </div>
+              <h2>You're all caught up!</h2>
+              <p>
+                New complaint updates will appear here when they are
+                available.
+              </p>
+              <Link to="/complaints" className="notification-empty-link">
+                View my complaints <FaArrowRight />
+              </Link>
+            </div>
+          )}
 
-                  <div className="notification-content">
-                    <div className="notification-card-heading">
-                      <h2>{getNotificationTitle(notification)}</h2>
+          {!loading && notifications.length > 0 && (
+            <section className="notifications-list">
+              {notifications.map((notification, index) => {
+                const id = notification._id || notification.id || index;
+                const isRead = Boolean(notification.isRead);
+                const complaintId = getComplaintId(notification);
 
-                      {!isRead && (
-                        <span className="notification-unread-label">
-                          New
-                        </span>
-                      )}
+                return (
+                  <article
+                    key={id}
+                    className={`notification-card ${
+                      isRead ? "read" : "unread"
+                    }`}
+                  >
+                    <div className="notification-icon">
+                      {getNotificationIcon(notification)}
                     </div>
 
-                    <p>{getNotificationMessage(notification)}</p>
+                    <div className="notification-content">
+                      <div className="notification-card-heading">
+                        <span className="notification-category">
+                          {getNotificationCategory(notification)}
+                        </span>
 
-                    <span className="notification-time">
-                      <FaClock />{" "}
-                      {formatDate(
-                        notification.createdAt ||
-                          notification.timestamp ||
-                          notification.time
-                      )}
-                    </span>
+                        {!isRead && (
+                          <span className="notification-unread-label">
+                            <span />
+                            New
+                          </span>
+                        )}
+                      </div>
 
-                    {!isRead &&
-                      (notification._id || notification.id) && (
-                        <button
-                          type="button"
-                          className="notification-read-button"
-                          onClick={() => markAsRead(notification)}
-                          disabled={actionLoading}
-                        >
-                          Mark as read
-                        </button>
-                      )}
-                  </div>
-                </article>
-              );
-            })}
-          </section>
-        )}
+                      <h3>{getNotificationTitle(notification)}</h3>
+
+                      <p className="notification-message-text">
+                        {getNotificationMessage(notification)}
+                      </p>
+
+                      <div className="notification-card-footer">
+                        <span className="notification-time">
+                          <FaClock />
+                          {formatDate(
+                            notification.createdAt ||
+                              notification.timestamp ||
+                              notification.time
+                          )}
+                        </span>
+
+                        <div className="notification-card-actions">
+                          {!isRead &&
+                            (notification._id || notification.id) && (
+                              <button
+                                type="button"
+                                className="notification-read-button"
+                                onClick={() => markAsRead(notification)}
+                                disabled={actionLoading}
+                              >
+                                Mark as read
+                              </button>
+                            )}
+
+                          {complaintId && (
+                            <Link
+                              to={`/complaint-tracking/${complaintId}`}
+                              className="notification-details-link"
+                              onClick={() => {
+                                if (!isRead) markAsRead(notification);
+                              }}
+                            >
+                              View complaint <FaArrowRight />
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+          )}
+        </section>
+
+        <div className="notifications-footer-note">
+          <FaShieldAltFallback />
+          <p>
+            Notifications reflect updates available from the Track My Street
+            system.
+          </p>
+        </div>
       </main>
     </>
   );
+}
+
+function FaShieldAltFallback() {
+  return <FaCheckCircle aria-hidden="true" />;
 }
 
 export default Notifications;
