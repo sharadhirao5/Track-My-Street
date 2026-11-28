@@ -1,5 +1,5 @@
-const mongoose = require("mongoose");
 
+const mongoose = require("mongoose");
 
 // =====================================================
 // COMPLAINT STATUS HISTORY SCHEMA
@@ -7,7 +7,6 @@ const mongoose = require("mongoose");
 
 const complaintHistorySchema = new mongoose.Schema(
   {
-
     // -------------------------------------------------
     // RELATED COMPLAINT
     // -------------------------------------------------
@@ -15,24 +14,26 @@ const complaintHistorySchema = new mongoose.Schema(
     complaint: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Complaint",
-      required: true
+      required: true,
+      index: true,
     },
-
 
     // -------------------------------------------------
     // PREVIOUS STATUS
+    // "Not Created" represents the initial submission.
     // -------------------------------------------------
 
     previousStatus: {
       type: String,
       enum: [
+        "Not Created",
         "Pending",
         "In Progress",
-        "Resolved"
+        "Resolved",
+        "Rejected",
       ],
-      default: "Pending"
+      default: "Not Created",
     },
-
 
     // -------------------------------------------------
     // NEW STATUS
@@ -43,11 +44,11 @@ const complaintHistorySchema = new mongoose.Schema(
       enum: [
         "Pending",
         "In Progress",
-        "Resolved"
+        "Resolved",
+        "Rejected",
       ],
-      required: true
+      required: true,
     },
-
 
     // -------------------------------------------------
     // USER WHO MADE THE CHANGE
@@ -56,9 +57,8 @@ const complaintHistorySchema = new mongoose.Schema(
     changedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true
+      required: true,
     },
-
 
     // -------------------------------------------------
     // OPTIONAL REMARK
@@ -67,23 +67,28 @@ const complaintHistorySchema = new mongoose.Schema(
     remark: {
       type: String,
       trim: true,
-      default: ""
-    }
-
+      default: "",
+    },
   },
-
   {
-    timestamps: true
+    timestamps: true,
   }
 );
 
+// =====================================================
+// INDEXES
+// =====================================================
+
+// Retrieve the history of a complaint in chronological order.
+complaintHistorySchema.index({
+  complaint: 1,
+  createdAt: 1,
+});
 
 // =====================================================
 // EXPORT MODEL
 // =====================================================
 
 module.exports =
-  mongoose.model(
-    "ComplaintHistory",
-    complaintHistorySchema
-  );
+  mongoose.models.ComplaintHistory ||
+  mongoose.model("ComplaintHistory", complaintHistorySchema);

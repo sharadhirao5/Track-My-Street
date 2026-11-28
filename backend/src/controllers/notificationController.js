@@ -2,121 +2,170 @@
 const mongoose = require("mongoose");
 const Notification = require("../models/Notification");
 
+// =====================================================
+// HELPER: GET AUTHENTICATED USER ID
+// =====================================================
+
 const getUserId = (req) => req.user?._id || req.user?.id;
 
+// =====================================================
+// HELPER: VALIDATE USER ID
+// =====================================================
+
+const isValidUserId = (userId) =>
+  Boolean(userId && mongoose.isValidObjectId(userId));
+
+// =====================================================
 // GET ALL NOTIFICATIONS FOR THE LOGGED-IN USER
+// GET /api/notifications
+// =====================================================
+
 const getNotifications = async (req, res) => {
   try {
     const userId = getUserId(req);
 
-    if (!userId) {
+    if (!isValidUserId(userId)) {
       return res.status(401).json({
-        message: "User authentication required."
+        success: false,
+        message: "User authentication required.",
       });
     }
 
     const notifications = await Notification.find({
-      user: userId
+      user: userId,
     })
-      .populate("complaint", "title status severity")
-      .sort({ createdAt: -1 });
+      .populate("complaint", "title status severity createdAt")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const unreadCount = notifications.filter(
+      (notification) => !notification.isRead
+    ).length;
 
     return res.status(200).json({
+      success: true,
       count: notifications.length,
-      unreadCount: notifications.filter(
-        (notification) => !notification.isRead
-      ).length,
-      notifications
+      unreadCount,
+      notifications,
     });
   } catch (error) {
     console.error("Get notifications error:", error);
 
     return res.status(500).json({
-      message: "Unable to fetch notifications."
+      success: false,
+      message: "Unable to fetch notifications.",
     });
   }
 };
 
+// =====================================================
 // MARK ONE NOTIFICATION AS READ
+// PUT /api/notifications/:id/read
+// =====================================================
+
 const markAsRead = async (req, res) => {
   try {
     const userId = getUserId(req);
     const { id } = req.params;
 
-    if (!userId) {
+    if (!isValidUserId(userId)) {
       return res.status(401).json({
-        message: "User authentication required."
+        success: false,
+        message: "User authentication required.",
       });
     }
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
+    if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
-        message: "Invalid notification ID."
+        success: false,
+        message: "Invalid notification ID.",
       });
     }
 
-    const notification = await Notification.findOne({
-      _id: id,
-      user: userId
-    });
+    // Restrict access to notifications belonging to this user.
+    const notification = await Notification.findOneAndUpdate(
+      {
+        _id: id,
+        user: userId,
+      },
+      {
+        $set: { isRead: true },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    ).populate("complaint", "title status severity createdAt");
 
     if (!notification) {
       return res.status(404).json({
-        message: "Notification not found."
+        success: false,
+        message: "Notification not found.",
       });
     }
 
-    notification.isRead = true;
-    await notification.save();
-
     return res.status(200).json({
+      success: true,
       message: "Notification marked as read.",
-      notification
+      notification,
     });
   } catch (error) {
     console.error("Mark notification as read error:", error);
 
     return res.status(500).json({
-      message: "Unable to update notification."
+      success: false,
+      message: "Unable to update notification.",
     });
   }
 };
 
+// =====================================================
 // MARK ALL NOTIFICATIONS AS READ
+// PUT /api/notifications/read-all
+// =====================================================
+
 const markAllAsRead = async (req, res) => {
   try {
     const userId = getUserId(req);
 
-    if (!userId) {
+    if (!isValidUserId(userId)) {
       return res.status(401).json({
-        message: "User authentication required."
+        success: false,
+        message: "User authentication required.",
       });
     }
 
-    await Notification.updateMany(
+    const result = await Notification.updateMany(
       {
         user: userId,
-        isRead: false
+        isRead: false,
       },
       {
-        $set: { isRead: true }
+        $set: { isRead: true },
       }
     );
 
     return res.status(200).json({
-      message: "All notifications marked as read."
+      success: true,
+      message: "All notifications marked as read.",
+      modifiedCount: result.modifiedCount,
     });
   } catch (error) {
     console.error("Mark all notifications error:", error);
 
     return res.status(500).json({
-      message: "Unable to update notifications."
+      success: false,
+      message: "Unable to update notifications.",
     });
   }
 };
 
+// =====================================================
+// EXPORT CONTROLLERS
+// =====================================================
+
 module.exports = {
   getNotifications,
   markAsRead,
-  markAllAsRead
+  markAllAsRead,
 };

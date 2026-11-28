@@ -1,5 +1,5 @@
-const mongoose = require("mongoose");
 
+const mongoose = require("mongoose");
 
 // =====================================================
 // AUTHORITY SCHEMA
@@ -7,7 +7,6 @@ const mongoose = require("mongoose");
 
 const authoritySchema = new mongoose.Schema(
   {
-
     // -------------------------------------------------
     // LINK TO USER ACCOUNT
     // -------------------------------------------------
@@ -16,9 +15,8 @@ const authoritySchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      unique: true
+      unique: true,
     },
-
 
     // -------------------------------------------------
     // AUTHORITY NAME
@@ -27,9 +25,8 @@ const authoritySchema = new mongoose.Schema(
     name: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
     },
-
 
     // -------------------------------------------------
     // DEPARTMENT
@@ -38,9 +35,8 @@ const authoritySchema = new mongoose.Schema(
     department: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
     },
-
 
     // -------------------------------------------------
     // OFFICIAL EMAIL
@@ -51,9 +47,8 @@ const authoritySchema = new mongoose.Schema(
       required: true,
       unique: true,
       lowercase: true,
-      trim: true
+      trim: true,
     },
-
 
     // -------------------------------------------------
     // JURISDICTION / AREA
@@ -62,9 +57,43 @@ const authoritySchema = new mongoose.Schema(
     area: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
     },
 
+    jurisdictionType: {
+      type: String,
+      enum: [
+        "Ward",
+        "Gram Panchayat",
+        "Municipality",
+        "Other",
+      ],
+      default: "Other",
+    },
+
+    wardNumber: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    district: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    taluk: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
+    state: {
+      type: String,
+      default: "",
+      trim: true,
+    },
 
     // -------------------------------------------------
     // CONTACT NUMBER
@@ -72,10 +101,26 @@ const authoritySchema = new mongoose.Schema(
 
     phone: {
       type: String,
+      default: "",
       trim: true,
-      default: ""
     },
 
+    // -------------------------------------------------
+    // GEOJSON JURISDICTION BOUNDARY
+    // Supports Polygon and MultiPolygon.
+    // Coordinates must be [longitude, latitude].
+    // -------------------------------------------------
+
+    boundary: {
+      type: {
+        type: String,
+        enum: ["Polygon", "MultiPolygon"],
+      },
+
+      coordinates: {
+        type: mongoose.Schema.Types.Mixed,
+      },
+    },
 
     // -------------------------------------------------
     // AUTHORITY ACTIVE STATUS
@@ -83,23 +128,26 @@ const authoritySchema = new mongoose.Schema(
 
     isActive: {
       type: Boolean,
-      default: true
-    }
-
+      default: true,
+      index: true,
+    },
   },
-
   {
-    timestamps: true
+    timestamps: true,
   }
 );
 
+// =====================================================
+// GEO-SPATIAL INDEX
+// Used for automatic jurisdiction matching.
+// =====================================================
+
+authoritySchema.index({ boundary: "2dsphere" });
 
 // =====================================================
 // EXPORT MODEL
 // =====================================================
 
 module.exports =
-  mongoose.model(
-    "Authority",
-    authoritySchema
-  );
+  mongoose.models.Authority ||
+  mongoose.model("Authority", authoritySchema);
