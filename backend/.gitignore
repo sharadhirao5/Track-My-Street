@@ -1,5 +1,14 @@
-
-node_modules/
+# Environment files
 .env
-uploads/*
-!uploads/.gitkeep
+.env.*
+
+# Uploaded complaint images
+backend/src/uploads/
+
+# Dependencies
+node_modules/
+
+# Python cache
+__pycache__/
+venv/
+.venv/
