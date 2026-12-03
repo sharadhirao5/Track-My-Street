@@ -1,12 +1,19 @@
 
 const mongoose = require("mongoose");
+const fs = require("fs/promises");
 
 const Complaint = require("../models/Complaint");
 const ComplaintHistory = require("../models/ComplaintHistory");
 const Notification = require("../models/Notification");
-const Authority = require("../models/Authority");
 
-// Resolve the authenticated user's MongoDB ID.
+const { cloudinary } = require("../config/cloudinary");
+
+const {
+  uploadOriginalImage,
+  uploadAnnotatedImage,
+} = require("../utils/imageStorage");
+
+// Resolve authenticated user's MongoDB ID.
 const getUserId = (req) => req.user?._id || req.user?.id;
 
 // Parse JSON values received through multipart/form-data.
@@ -43,7 +50,7 @@ const parseCoordinate = (value, min, max) => {
   return number;
 };
 
-// Save a notification without undoing a successful main operation.
+// Save notification without undoing a successful main operation.
 const createNotificationSafely = async (data) => {
   try {
     if (!data.user || !data.complaint) {
@@ -86,55 +93,46 @@ const saveComplaintHistory = async ({
   }
 };
 
-// Find an active authority whose verified boundary contains the GPS point.
-// GeoJSON coordinates must be [longitude, latitude].
-const findAuthorityForCoordinates = async (
-  latitude,
-  longitude
-) => {
-  if (
-    !Number.isFinite(latitude) ||
-    !Number.isFinite(longitude)
-  ) {
-    return null;
+// Delete temporary local upload safely.
+const removeTemporaryFile = async (filePath) => {
+  if (!filePath) return;
+
+  try {
+    await fs.unlink(filePath);
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      console.error(
+        "Temporary file cleanup failed:",
+        error.message
+      );
+    }
   }
-
-  const point = {
-    type: "Point",
-    coordinates: [longitude, latitude],
-  };
-
-  return Authority.findOne({
-    isActive: true,
-    boundary: {
-      $geoIntersects: {
-        $geometry: point,
-      },
-    },
-  });
 };
 
-// Check whether the logged-in user is the authority assigned to a complaint.
-const isAssignedAuthority = async (complaint, userId) => {
-  if (!userId || !complaint.assignedAuthority) {
-    return false;
+// Remove Cloudinary assets if complaint creation fails.
+const removeCloudinaryAssets = async (assets) => {
+  for (const asset of assets) {
+    try {
+      await cloudinary.uploader.destroy(asset.public_id, {
+        resource_type: "image",
+      });
+    } catch (error) {
+      console.error(
+        "Cloudinary cleanup failed:",
+        error.message
+      );
+    }
   }
-
-  const authorityId = complaint.assignedAuthority._id
-    ? complaint.assignedAuthority._id
-    : complaint.assignedAuthority;
-
-  const authority = await Authority.findOne({
-    _id: authorityId,
-    user: userId,
-    isActive: true,
-  }).select("_id");
-
-  return Boolean(authority);
 };
 
+// ======================================================
 // CREATE COMPLAINT
+// ======================================================
+
 const createComplaint = async (req, res) => {
+  const uploadedAssets = [];
+  let complaintCreated = false;
+
   try {
     const userId = getUserId(req);
 
@@ -173,6 +171,7 @@ const createComplaint = async (req, res) => {
       });
     }
 
+    // Image is mandatory.
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -180,7 +179,7 @@ const createComplaint = async (req, res) => {
       });
     }
 
-    // GPS coordinates are required for jurisdiction assignment.
+    // GPS coordinates are currently required.
     const lat = parseCoordinate(latitude, -90, 90);
     const lng = parseCoordinate(longitude, -180, 180);
 
@@ -191,7 +190,7 @@ const createComplaint = async (req, res) => {
       });
     }
 
-    // Validate the AI detection response.
+    // Validate AI detection response.
     const aiDetection = parseJSON(aiDetectionInput);
 
     if (
@@ -206,6 +205,7 @@ const createComplaint = async (req, res) => {
       });
     }
 
+    // Validate severity.
     const validSeverities = [
       "Low",
       "Medium",
@@ -225,76 +225,66 @@ const createComplaint = async (req, res) => {
       });
     }
 
-    const imagePath = `/uploads/${req.file.filename}`;
+    // Validate AI annotated image path.
+    if (
+      typeof aiDetection.annotated_image !== "string" ||
+      !aiDetection.annotated_image.startsWith("/results/")
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "AI annotated image is missing or invalid.",
+      });
+    }
 
-    // Save the complaint before attempting authority assignment.
-    // An assignment failure must not discard the citizen's complaint.
+    // Upload original image to Cloudinary.
+    const originalUpload = await uploadOriginalImage(
+      req.file.path
+    );
+
+    uploadedAssets.push(originalUpload);
+
+    // Upload AI annotated image to Cloudinary.
+    const annotatedUpload = await uploadAnnotatedImage(
+      aiDetection.annotated_image
+    );
+
+    uploadedAssets.push(annotatedUpload);
+
+    // Replace temporary AI image path with permanent URL.
+    const updatedAiDetection = {
+      ...aiDetection,
+      annotated_image: annotatedUpload.secure_url,
+    };
+
+    // Save complaint in MongoDB.
     const complaint = await Complaint.create({
       user: userId,
       title: title.trim(),
       description: description.trim(),
-      image: imagePath,
+
+      image: originalUpload.secure_url,
+
       damageType: damageType.trim(),
       severity: normalizedSeverity,
       status: "Pending",
+
       latitude: lat,
       longitude: lng,
+
       location:
         typeof location === "string" && location.trim()
           ? location.trim()
           : `Latitude: ${lat}, Longitude: ${lng}`,
-      aiDetection,
+
+      aiDetection: updatedAiDetection,
+
+      // Admin will manually assign an active department.
       assignmentStatus: "pending_verification",
     });
 
-    // Attempt automatic assignment using verified boundaries.
-    try {
-      const authority = await findAuthorityForCoordinates(
-        lat,
-        lng
-      );
+    complaintCreated = true;
 
-      if (authority) {
-        complaint.assignedAuthority = authority._id;
-        complaint.assignmentStatus = "assigned";
-
-        complaint.jurisdiction = {
-          state: authority.state || "",
-          district: authority.district || "",
-          taluk: authority.taluk || "",
-          authorityName: authority.name || "",
-          jurisdictionType:
-            authority.jurisdictionType || "Other",
-          wardNumber: authority.wardNumber || "",
-        };
-
-        await complaint.save();
-
-        // Notify the authority's linked user account.
-        if (authority.user) {
-          await createNotificationSafely({
-            user: authority.user,
-            complaint: complaint._id,
-            title: "New Road Damage Complaint",
-            message:
-              `Complaint "${complaint.title}" has been assigned ` +
-              "to your jurisdiction.",
-            type: "Authority Assignment",
-          });
-        }
-      } else {
-        console.info(
-          `No active authority boundary matched complaint ${complaint._id}.`
-        );
-      }
-    } catch (assignmentError) {
-      console.error(
-        "Authority assignment failed; complaint remains saved:",
-        assignmentError.message
-      );
-    }
-
-    // Record the initial complaint event.
+    // Save initial complaint history.
     await saveComplaintHistory({
       complaint,
       previousStatus: "Not Created",
@@ -303,7 +293,7 @@ const createComplaint = async (req, res) => {
       remark: "Complaint submitted",
     });
 
-    // Notify the citizen.
+    // Notify citizen.
     await createNotificationSafely({
       user: userId,
       complaint: complaint._id,
@@ -314,11 +304,11 @@ const createComplaint = async (req, res) => {
       type: "Complaint Created",
     });
 
-    // Return the latest complaint, including assigned authority details.
+    // Return saved complaint with department details if assigned.
     const savedComplaint = await Complaint.findById(complaint._id)
       .populate(
         "assignedAuthority",
-        "name department area email jurisdictionType wardNumber"
+        "name department email phone"
       );
 
     return res.status(201).json({
@@ -326,17 +316,34 @@ const createComplaint = async (req, res) => {
       message: "Complaint submitted successfully.",
       complaint: savedComplaint || complaint,
     });
+
   } catch (error) {
     console.error("Create complaint error:", error);
+
+    // Remove uploaded Cloudinary assets if DB creation failed.
+    if (!complaintCreated) {
+      await removeCloudinaryAssets(uploadedAssets);
+    }
 
     return res.status(500).json({
       success: false,
       message: "Failed to create complaint.",
+      error:
+        process.env.NODE_ENV === "development"
+          ? error.message
+          : undefined,
     });
+
+  } finally {
+    // Remove temporary uploaded file.
+    await removeTemporaryFile(req.file?.path);
   }
 };
 
-// GET THE LOGGED-IN CITIZEN'S COMPLAINTS
+// ======================================================
+// GET LOGGED-IN CITIZEN'S COMPLAINTS
+// ======================================================
+
 const getComplaints = async (req, res) => {
   try {
     const userId = getUserId(req);
@@ -353,7 +360,7 @@ const getComplaints = async (req, res) => {
     })
       .populate(
         "assignedAuthority",
-        "name department area jurisdictionType wardNumber"
+        "name department email phone"
       )
       .sort({ createdAt: -1 });
 
@@ -362,6 +369,7 @@ const getComplaints = async (req, res) => {
       count: complaints.length,
       complaints,
     });
+
   } catch (error) {
     console.error("Get complaints error:", error);
 
@@ -372,7 +380,10 @@ const getComplaints = async (req, res) => {
   }
 };
 
+// ======================================================
 // GET ONE COMPLAINT
+// ======================================================
+
 const getComplaintById = async (req, res) => {
   try {
     const userId = getUserId(req);
@@ -387,7 +398,7 @@ const getComplaintById = async (req, res) => {
     const complaint = await Complaint.findById(req.params.id)
       .populate(
         "assignedAuthority",
-        "name department area email jurisdictionType wardNumber"
+        "name department email phone"
       );
 
     if (!complaint) {
@@ -402,12 +413,8 @@ const getComplaintById = async (req, res) => {
 
     const isAdmin = req.user?.role === "admin";
 
-    const isAuthority = await isAssignedAuthority(
-      complaint,
-      userId
-    );
-
-    if (!isOwner && !isAdmin && !isAuthority) {
+    // Only the complaint owner or admin can view it.
+    if (!isOwner && !isAdmin) {
       return res.status(403).json({
         success: false,
         message: "You are not authorized to view this complaint.",
@@ -418,6 +425,7 @@ const getComplaintById = async (req, res) => {
       success: true,
       complaint,
     });
+
   } catch (error) {
     console.error("Get complaint by ID error:", error);
 
@@ -428,14 +436,17 @@ const getComplaintById = async (req, res) => {
   }
 };
 
-// GET ALL COMPLAINTS FOR THE ADMIN DASHBOARD
+// ======================================================
+// GET ALL COMPLAINTS FOR ADMIN DASHBOARD
+// ======================================================
+
 const getAdminComplaints = async (req, res) => {
   try {
     const complaints = await Complaint.find()
       .populate("user", "name email")
       .populate(
         "assignedAuthority",
-        "name department area email jurisdictionType wardNumber"
+        "name department email phone"
       )
       .sort({ createdAt: -1 });
 
@@ -444,6 +455,7 @@ const getAdminComplaints = async (req, res) => {
       count: complaints.length,
       complaints,
     });
+
   } catch (error) {
     console.error("Get admin complaints error:", error);
 
@@ -454,7 +466,10 @@ const getAdminComplaints = async (req, res) => {
   }
 };
 
+// ======================================================
 // UPDATE COMPLAINT STATUS
+// ======================================================
+
 const updateComplaintStatus = async (req, res) => {
   try {
     const userId = getUserId(req);
@@ -510,6 +525,7 @@ const updateComplaintStatus = async (req, res) => {
     complaint.status = normalizedStatus;
     await complaint.save();
 
+    // Save status history.
     await saveComplaintHistory({
       complaint,
       previousStatus,
@@ -521,7 +537,7 @@ const updateComplaintStatus = async (req, res) => {
           : `Status changed from ${previousStatus} to ${normalizedStatus}`,
     });
 
-    // Notify the citizen about the status change.
+    // Notify citizen about status change.
     await createNotificationSafely({
       user: complaint.user,
       complaint: complaint._id,
@@ -543,6 +559,7 @@ const updateComplaintStatus = async (req, res) => {
       message: "Complaint status updated successfully.",
       complaint,
     });
+
   } catch (error) {
     console.error("Update complaint status error:", error);
 
@@ -553,7 +570,10 @@ const updateComplaintStatus = async (req, res) => {
   }
 };
 
+// ======================================================
 // GET COMPLAINT HISTORY
+// ======================================================
+
 const getComplaintHistory = async (req, res) => {
   try {
     const userId = getUserId(req);
@@ -579,12 +599,8 @@ const getComplaintHistory = async (req, res) => {
 
     const isAdmin = req.user?.role === "admin";
 
-    const isAuthority = await isAssignedAuthority(
-      complaint,
-      userId
-    );
-
-    if (!isOwner && !isAdmin && !isAuthority) {
+    // Only complaint owner or admin can view history.
+    if (!isOwner && !isAdmin) {
       return res.status(403).json({
         success: false,
         message: "You are not authorized to view this history.",
@@ -602,6 +618,7 @@ const getComplaintHistory = async (req, res) => {
       count: history.length,
       history,
     });
+
   } catch (error) {
     console.error("Get complaint history error:", error);
 
@@ -611,6 +628,10 @@ const getComplaintHistory = async (req, res) => {
     });
   }
 };
+
+// ======================================================
+// EXPORT CONTROLLERS
+// ======================================================
 
 module.exports = {
   createComplaint,

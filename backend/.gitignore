@@ -3,7 +3,7 @@
 .env.*
 
 # Uploaded complaint images
-backend/src/uploads/
+src/uploads/
 
 # Dependencies
 node_modules/

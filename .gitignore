@@ -3,3 +3,38 @@ ai-model/runs/
 ai-model/uploads/
 __pycache__/
 *.pyc
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build output
+frontend/dist/
+backend/dist/
+dist/
+build/
+
+# Uploaded files
+backend/uploads/
+backend/src/uploads/
+ai-model/uploads/
+
+# Python environments and cache
+ai-model/venv/
+ai-model/.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+
+# Logs
+*.log
+
+ai-model/models/best_backup.pt

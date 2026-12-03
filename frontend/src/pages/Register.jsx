@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import { API_ROOT } from "../config/api";
 import "../styles/register.css";
 
 const initialForm = {
@@ -16,6 +17,7 @@ const initialForm = {
 
 function Register() {
   const navigate = useNavigate();
+
   const [formData, setFormData] = useState(initialForm);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -35,9 +37,11 @@ function Register() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+
     setError("");
     setSuccess("");
 
+    // Required field validation
     if (
       !formData.name.trim() ||
       !formData.email.trim() ||
@@ -49,16 +53,23 @@ function Register() {
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+    // Email validation
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+        formData.email.trim()
+      )
+    ) {
       setError("Please enter a valid email address.");
       return;
     }
 
+    // Phone validation
     if (!/^[0-9]{10}$/.test(formData.phone.trim())) {
       setError("Phone number must contain exactly 10 digits.");
       return;
     }
 
+    // Password validation
     if (formData.password.length < 6) {
       setError("Password must contain at least 6 characters.");
       return;
@@ -69,6 +80,7 @@ function Register() {
       return;
     }
 
+    // Admin authorization validation
     if (
       formData.role === "admin" &&
       !formData.adminRegistrationSecret.trim()
@@ -81,7 +93,7 @@ function Register() {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/auth/register",
+        `${API_ROOT}/auth/register`,
         {
           method: "POST",
           headers: {
@@ -93,6 +105,7 @@ function Register() {
             phone: formData.phone.trim(),
             password: formData.password,
             role: formData.role,
+
             ...(formData.role === "admin"
               ? {
                   adminRegistrationSecret:
@@ -107,18 +120,33 @@ function Register() {
 
       if (!response.ok) {
         throw new Error(
-          data.message || "Registration failed. Please try again."
+          data.message ||
+            "Registration failed. Please try again."
         );
       }
 
+      // Save selected role before resetting the form
+      const selectedRole = formData.role;
+
       setSuccess(
-        "Account created successfully! Redirecting to login..."
+        `Account created successfully! Redirecting to ${
+          selectedRole === "admin"
+            ? "Admin Login"
+            : "Citizen Login"
+        }...`
       );
+
       setFormData(initialForm);
 
+      // Redirect according to registered role
       window.setTimeout(() => {
-        navigate("/login");
+        if (selectedRole === "admin") {
+          navigate("/admin/login", { replace: true });
+        } else {
+          navigate("/login", { replace: true });
+        }
       }, 1500);
+
     } catch (err) {
       setError(
         err.message ||
@@ -135,21 +163,30 @@ function Register() {
 
       <div className="register-container">
         <div className="register-card">
+
           <h2>Create Account</h2>
 
           {error && (
-            <p className="register-message error" role="alert">
+            <p
+              className="register-message error"
+              role="alert"
+            >
               {error}
             </p>
           )}
 
           {success && (
-            <p className="register-message success" role="status">
+            <p
+              className="register-message success"
+              role="status"
+            >
               {success}
             </p>
           )}
 
           <form onSubmit={handleSubmit}>
+
+            {/* Full Name */}
             <input
               type="text"
               name="name"
@@ -161,6 +198,7 @@ function Register() {
               required
             />
 
+            {/* Email */}
             <input
               type="email"
               name="email"
@@ -172,6 +210,7 @@ function Register() {
               required
             />
 
+            {/* Phone */}
             <input
               type="tel"
               name="phone"
@@ -183,7 +222,11 @@ function Register() {
               required
             />
 
-            <label htmlFor="role">Register As</label>
+            {/* Account Role */}
+            <label htmlFor="role">
+              Register As
+            </label>
+
             <select
               id="role"
               name="role"
@@ -191,15 +234,22 @@ function Register() {
               onChange={handleChange}
               disabled={loading}
             >
-              <option value="citizen">Citizen</option>
-              <option value="admin">Admin</option>
+              <option value="citizen">
+                Citizen
+              </option>
+
+              <option value="admin">
+                Admin
+              </option>
             </select>
 
+            {/* Admin Authorization */}
             {formData.role === "admin" && (
               <>
                 <label htmlFor="adminRegistrationSecret">
                   Admin Authorization Code
                 </label>
+
                 <input
                   id="adminRegistrationSecret"
                   type="password"
@@ -210,6 +260,7 @@ function Register() {
                   disabled={loading}
                   required
                 />
+
                 <p>
                   Administrator registration requires a valid
                   server-configured authorization code.
@@ -217,6 +268,7 @@ function Register() {
               </>
             )}
 
+            {/* Password */}
             <input
               type="password"
               name="password"
@@ -228,6 +280,7 @@ function Register() {
               required
             />
 
+            {/* Confirm Password */}
             <input
               type="password"
               name="confirmPassword"
@@ -239,16 +292,32 @@ function Register() {
               required
             />
 
-            <button type="submit" disabled={loading}>
-              {loading ? "Creating Account..." : "Create Account"}
+            {/* Submit */}
+            <button
+              type="submit"
+              disabled={loading}
+            >
+              {loading
+                ? "Creating Account..."
+                : "Create Account"}
             </button>
+
           </form>
 
-          <p style={{ textAlign: "center", marginTop: "15px" }}>
+          {/* Login Link */}
+          <p
+            style={{
+              textAlign: "center",
+              marginTop: "15px",
+            }}
+          >
             Already have an account?{" "}
+
             <button
               type="button"
-              onClick={() => !loading && navigate("/login")}
+              onClick={() =>
+                !loading && navigate("/login")
+              }
               disabled={loading}
               style={{
                 border: "none",
@@ -261,6 +330,7 @@ function Register() {
               Login
             </button>
           </p>
+
         </div>
       </div>
     </>

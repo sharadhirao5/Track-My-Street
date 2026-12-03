@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
@@ -17,8 +16,10 @@ import {
   FaExternalLinkAlt,
 } from "react-icons/fa";
 
-const API_URL = "http://localhost:5000/api";
-const AI_URL = "http://localhost:5001";
+import { API_ROOT, AI_BASE_URL } from "../config/api";
+
+const API_URL = API_ROOT;
+const AI_URL = AI_BASE_URL;
 const VALID_SEVERITIES = ["Low", "Medium", "High", "Critical"];
 
 const DAMAGE_TYPES = [
@@ -132,7 +133,6 @@ function ReportDamage() {
         const gpsText = `Latitude: ${latitude.toFixed(6)}, Longitude: ${longitude.toFixed(6)}`;
 
         setLocation((previous) => {
-          // Preserve a manually entered street address or landmark.
           if (
             previous.trim() &&
             !previous.trim().startsWith("Latitude:")
@@ -373,6 +373,15 @@ function ReportDamage() {
     Boolean(description.trim()) &&
     Boolean(aiResult?.damage_detected) &&
     VALID_SEVERITIES.includes(severity);
+
+  // Build the annotated image URL returned by the AI service.
+  const annotatedImageUrl = aiResult?.annotated_image
+    ? /^https?:\/\//i.test(aiResult.annotated_image)
+      ? aiResult.annotated_image
+      : `${AI_URL}${
+          aiResult.annotated_image.startsWith("/") ? "" : "/"
+        }${aiResult.annotated_image}`
+    : "";
 
   return (
     <>
@@ -618,6 +627,36 @@ function ReportDamage() {
                           </span>
                         </div>
                       )}
+
+                    {/* AI ANNOTATED IMAGE */}
+                    {annotatedImageUrl && (
+                      <div className="rd-annotated-image">
+                        <h4>
+                          <FaShieldAlt /> AI-annotated image
+                        </h4>
+
+                        <img
+                          src={annotatedImageUrl}
+                          alt="AI-detected road damage with bounding boxes and confidence scores"
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                            console.error(
+                              "Could not load AI annotated image:",
+                              annotatedImageUrl
+                            );
+                          }}
+                          style={{
+                            width: "100%",
+                            maxWidth: "560px",
+                            height: "auto",
+                            display: "block",
+                            margin: "16px auto",
+                            borderRadius: "12px",
+                            objectFit: "contain",
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
                 </section>
 
@@ -679,7 +718,8 @@ function ReportDamage() {
 
                   <div className="rd-field rd-location-manual">
                     <label htmlFor="location">
-                      Street name or landmark <span className="rd-optional">(optional)</span>
+                      Street name or landmark{" "}
+                      <span className="rd-optional">(optional)</span>
                     </label>
                     <input
                       id="location"
@@ -774,7 +814,11 @@ function ReportDamage() {
                   <div
                     className="rd-progress-fill"
                     style={{
-                      width: `${(checklist.filter((item) => item.done).length / checklist.length) * 100}%`,
+                      width: `${
+                        (checklist.filter((item) => item.done).length /
+                          checklist.length) *
+                        100
+                      }%`,
                     }}
                   />
                 </div>

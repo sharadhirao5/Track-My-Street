@@ -1,25 +1,18 @@
+
 import { Navigate, useLocation } from "react-router-dom";
 
 function getStoredUser() {
   try {
-    const value = localStorage.getItem("user");
-    return value ? JSON.parse(value) : null;
+    return JSON.parse(localStorage.getItem("user") || "null");
   } catch {
     return null;
   }
 }
 
 function getHomeForRole(role) {
-  switch (role) {
-    case "admin":
-      return "/admin";
-    case "authority":
-      return "/authority";
-    case "citizen":
-      return "/dashboard";
-    default:
-      return "/login";
-  }
+  if (role === "admin") return "/admin";
+  if (role === "citizen") return "/dashboard";
+  return "/login";
 }
 
 function ProtectedRoute({ allowedRole, children }) {
@@ -27,20 +20,28 @@ function ProtectedRoute({ allowedRole, children }) {
   const token = localStorage.getItem("token");
   const user = getStoredUser();
 
-  // No login information: ask the user to register first.
+  // Redirect unauthenticated users to the correct login page.
   if (!token || !user || !user.role) {
+    const loginPath =
+      allowedRole === "admin" ? "/admin/login" : "/login";
+
     return (
       <Navigate
-        to="/register"
+        to={loginPath}
         replace
         state={{ from: location.pathname }}
       />
     );
   }
 
-  // Prevent users from opening another role's dashboard.
+  // Prevent access to another role's dashboard.
   if (allowedRole && user.role !== allowedRole) {
-    return <Navigate to={getHomeForRole(user.role)} replace />;
+    return (
+      <Navigate
+        to={getHomeForRole(user.role)}
+        replace
+      />
+    );
   }
 
   return children;

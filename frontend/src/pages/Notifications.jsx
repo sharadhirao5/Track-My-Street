@@ -15,11 +15,12 @@ import {
   FaEnvelopeOpen,
 } from "react-icons/fa";
 
+import { API_ROOT } from "../config/api";
 import "../styles/pageButtons.css";
 import "../styles/notifications.css";
 import "../styles/navbar.css";
 
-const API_URL = "http://localhost:5000/api";
+const API_URL = API_ROOT;
 
 async function readApiResponse(response) {
   const contentType = response.headers.get("content-type") || "";

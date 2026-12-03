@@ -11,7 +11,6 @@ import ComplaintDetails from "./pages/ComplaintDetails";
 import Notifications from "./pages/Notifications";
 import Profile from "./pages/Profile";
 import AdminDashboard from "./pages/AdminDashboard";
-import AuthorityDashboard from "./pages/AuthorityDashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 function App() {
@@ -20,24 +19,15 @@ function App() {
       {/* Public pages */}
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/admin/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
 
-      {/* Administrator */}
+      {/* Admin */}
       <Route
         path="/admin"
         element={
           <ProtectedRoute allowedRole="admin">
             <AdminDashboard />
-          </ProtectedRoute>
-        }
-      />
-
-      {/* Authority */}
-      <Route
-        path="/authority"
-        element={
-          <ProtectedRoute allowedRole="authority">
-            <AuthorityDashboard />
           </ProtectedRoute>
         }
       />

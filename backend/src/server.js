@@ -5,37 +5,65 @@ const dotenv = require("dotenv");
 const path = require("path");
 const fs = require("fs");
 
+// Load environment variables
 dotenv.config({ path: path.join(__dirname, "../.env") });
 
 const connectDB = require("./config/db");
+
+// =====================================================
+// ROUTE IMPORTS
+// =====================================================
+
 const authRoutes = require("./routes/authRoutes");
 const complaintRoutes = require("./routes/complaintRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 
 const Complaint = require("./models/Complaint");
+
 const protect = require("./middleware/authMiddleware");
 const adminOnly = require("./middleware/adminMiddleware");
 
 const app = express();
 
-// CORS configuration
+// =====================================================
+// CORS CONFIGURATION
+// =====================================================
+
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5174",
+  ...(process.env.FRONTEND_URL || "")
+    .split(",")
+    .map((url) => url.trim().replace(/\/+$/, ""))
+    .filter(Boolean),
+];
+
 app.use(
   cors({
-    origin: [
-      "http://localhost:5173",
-      "http://127.0.0.1:5173",
-      "http://localhost:5174",
-      "http://127.0.0.1:5174",
-    ],
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error("Not allowed by CORS"));
+    },
     credentials: true,
   })
 );
 
-// Request body parsing
+// =====================================================
+// REQUEST BODY PARSING
+// =====================================================
+
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
-// Serve uploaded images
+// =====================================================
+// SERVE UPLOADED IMAGES
+// =====================================================
+
 const rootUploads = path.join(__dirname, "../uploads");
 const srcUploads = path.join(__dirname, "uploads");
 
@@ -45,7 +73,10 @@ const uploadsPath = fs.existsSync(rootUploads)
 
 app.use("/uploads", express.static(uploadsPath));
 
-// Health checks
+// =====================================================
+// HEALTH CHECKS
+// =====================================================
+
 app.get("/", (req, res) => {
   res.json({
     success: true,
@@ -60,7 +91,10 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Existing API routes
+// =====================================================
+// API ROUTES
+// =====================================================
+
 app.use("/api/auth", authRoutes);
 app.use("/api/complaints", complaintRoutes);
 app.use("/api/notifications", notificationRoutes);
@@ -69,6 +103,7 @@ app.use("/api/notifications", notificationRoutes);
 // ADMIN DASHBOARD STATISTICS
 // GET /api/dashboard/statistics
 // =====================================================
+
 app.get(
   "/api/dashboard/statistics",
   protect,
@@ -134,6 +169,7 @@ app.get(
 // ADMIN ROAD DAMAGE MAP
 // GET /api/map/complaints
 // =====================================================
+
 app.get(
   "/api/map/complaints",
   protect,
@@ -157,7 +193,10 @@ app.get(
   }
 );
 
-// Handle unknown routes
+// =====================================================
+// HANDLE UNKNOWN ROUTES
+// =====================================================
+
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -165,7 +204,10 @@ app.use((req, res) => {
   });
 });
 
-// Central error handler
+// =====================================================
+// CENTRAL ERROR HANDLER
+// =====================================================
+
 app.use((err, req, res, next) => {
   console.error("Backend error:", err);
 
@@ -175,21 +217,31 @@ app.use((err, req, res, next) => {
   });
 });
 
+// =====================================================
+// START SERVER
+// =====================================================
+
 const PORT = process.env.PORT || 5000;
 
-// Start server after database connection
 async function startServer() {
   try {
     await connectDB();
 
-    app.listen(PORT, () => {
-      console.log(
-        `Track My Street backend running at http://localhost:${PORT}`
-      );
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log("--------------------------------------");
+      console.log("TRACK MY STREET BACKEND");
+      console.log("--------------------------------------");
+      console.log(`Server running on port ${PORT}`);
       console.log("MongoDB connected successfully");
-      console.log(`Serving uploads from: ${uploadsPath}`);
-      console.log("Dashboard statistics route registered");
-      console.log("Map complaints route registered");
+      console.log(`Uploads directory: ${uploadsPath}`);
+      console.log("--------------------------------------");
+      console.log("Registered API routes:");
+      console.log("/api/auth");
+      console.log("/api/complaints");
+      console.log("/api/notifications");
+      console.log("/api/dashboard/statistics");
+      console.log("/api/map/complaints");
+      console.log("--------------------------------------");
     });
   } catch (error) {
     console.error("Failed to start backend:", error.message);
@@ -198,3 +250,5 @@ async function startServer() {
 }
 
 startServer();
+
+module.exports = app;

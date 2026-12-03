@@ -46,7 +46,7 @@ const registerUser = async (req, res) => {
 
     const normalizedEmail = email.trim().toLowerCase();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    
+
     if (!emailRegex.test(normalizedEmail)) {
       return res.status(400).json({
         message: "Please provide a valid email address.",
@@ -153,6 +153,7 @@ const registerUser = async (req, res) => {
 
 // =====================================================
 // LOGIN USER
+// Only citizen and admin accounts are supported.
 // =====================================================
 
 const loginUser = async (req, res) => {
@@ -165,7 +166,10 @@ const loginUser = async (req, res) => {
       });
     }
 
-    if (typeof email !== "string" || typeof password !== "string") {
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string"
+    ) {
       return res.status(400).json({
         message: "Invalid login details.",
       });
@@ -191,6 +195,13 @@ const loginUser = async (req, res) => {
     if (!isMatch) {
       return res.status(401).json({
         message: "Invalid Email or Password.",
+      });
+    }
+
+    // Reject unsupported account roles.
+    if (!["citizen", "admin"].includes(user.role)) {
+      return res.status(403).json({
+        message: "This account role is not supported.",
       });
     }
 

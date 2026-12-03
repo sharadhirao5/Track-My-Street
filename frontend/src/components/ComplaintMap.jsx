@@ -8,9 +8,10 @@ import {
   useMap,
 } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
+import { API_ROOT, API_BASE_URL } from "../config/api";
 
-const API = "http://localhost:5000/api";
-const IMAGE_SERVER = "http://localhost:5000";
+const API = API_ROOT;
+const IMAGE_SERVER = API_BASE_URL;
 const DEFAULT_CENTER = [20.5937, 78.9629];
 
 const STATUSES = ["Pending", "In Progress", "Resolved"];

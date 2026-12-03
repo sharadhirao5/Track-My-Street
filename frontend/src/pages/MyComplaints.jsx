@@ -16,8 +16,9 @@ import {
   FaSearch,
 } from "react-icons/fa";
 import "../styles/myComplaints.css";
+import { API_ROOT, API_BASE_URL } from "../config/api";
 
-const API_URL = "http://localhost:5000";
+const API_URL = API_BASE_URL;
 
 async function readApiResponse(response) {
   const contentType = response.headers.get("content-type") || "";
@@ -104,7 +105,7 @@ function MyComplaints() {
           return;
         }
 
-        const response = await fetch(`${API_URL}/api/complaints`, {
+        const response = await fetch(`${API_ROOT}/complaints`, {
           headers: {
             Authorization: `Bearer ${token}`,
             Accept: "application/json",
@@ -544,7 +545,9 @@ function MyComplaints() {
               <section className="mc-toolbar">
                 <div>
                   <h2>Submitted reports</h2>
-                  <p>Review each report and its latest available information.</p>
+                  <p>
+                    Review each report and its latest available information.
+                  </p>
                 </div>
 
                 <div className="mc-filters">
@@ -844,14 +847,12 @@ function MyComplaints() {
                             )}
                           </div>
 
-                          
-<Link
-  to={`/complaint-tracking/${id}`}
-  className="mc-details-btn"
->
-  View Details <FaArrowRight />
-</Link>
-
+                          <Link
+                            to={`/complaint-tracking/${id}`}
+                            className="mc-details-btn"
+                          >
+                            View Details <FaArrowRight />
+                          </Link>
                         </footer>
                       </article>
                     );

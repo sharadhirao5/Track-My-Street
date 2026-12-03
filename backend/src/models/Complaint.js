@@ -7,10 +7,7 @@ const mongoose = require("mongoose");
 
 const complaintSchema = new mongoose.Schema(
   {
-    // -------------------------------------------------
-    // CITIZEN WHO SUBMITTED THE COMPLAINT
-    // -------------------------------------------------
-
+    // CITIZEN
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -18,10 +15,7 @@ const complaintSchema = new mongoose.Schema(
       index: true,
     },
 
-    // -------------------------------------------------
     // COMPLAINT DETAILS
-    // -------------------------------------------------
-
     title: {
       type: String,
       required: true,
@@ -34,20 +28,14 @@ const complaintSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // -------------------------------------------------
-    // ROAD DAMAGE IMAGE
-    // -------------------------------------------------
-
+    // IMAGE
     image: {
       type: String,
       default: "",
       trim: true,
     },
 
-    // -------------------------------------------------
     // DAMAGE CLASSIFICATION
-    // -------------------------------------------------
-
     damageType: {
       type: String,
       default: "other",
@@ -60,10 +48,7 @@ const complaintSchema = new mongoose.Schema(
       default: "Medium",
     },
 
-    // -------------------------------------------------
     // COMPLAINT STATUS
-    // -------------------------------------------------
-
     status: {
       type: String,
       enum: ["Pending", "In Progress", "Resolved", "Rejected"],
@@ -72,10 +57,7 @@ const complaintSchema = new mongoose.Schema(
       index: true,
     },
 
-    // -------------------------------------------------
-    // COMPLAINT LOCATION
-    // -------------------------------------------------
-
+    // GPS LOCATION
     location: {
       type: mongoose.Schema.Types.Mixed,
       default: "",
@@ -95,30 +77,19 @@ const complaintSchema = new mongoose.Schema(
       max: 180,
     },
 
-    // -------------------------------------------------
-    // AI ROAD DAMAGE DETECTION RESULT
-    // Stores the response from the AI detection service.
-    // -------------------------------------------------
-
+    // AI DETECTION RESULT
     aiDetection: {
       type: mongoose.Schema.Types.Mixed,
       default: null,
     },
 
-    // -------------------------------------------------
-    // ASSIGNED AUTHORITY
-    // -------------------------------------------------
-
+    // MANUALLY ASSIGNED DEPARTMENT
     assignedAuthority: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Authority",
       default: null,
       index: true,
     },
-
-    // -------------------------------------------------
-    // AUTHORITY ASSIGNMENT STATUS
-    // -------------------------------------------------
 
     assignmentStatus: {
       type: String,
@@ -130,49 +101,6 @@ const complaintSchema = new mongoose.Schema(
       default: "pending_verification",
       index: true,
     },
-
-    // -------------------------------------------------
-    // JURISDICTION INFORMATION
-    // Saved when an authority is assigned.
-    // -------------------------------------------------
-
-    jurisdiction: {
-      state: {
-        type: String,
-        default: "",
-        trim: true,
-      },
-
-      district: {
-        type: String,
-        default: "",
-        trim: true,
-      },
-
-      taluk: {
-        type: String,
-        default: "",
-        trim: true,
-      },
-
-      authorityName: {
-        type: String,
-        default: "",
-        trim: true,
-      },
-
-      jurisdictionType: {
-        type: String,
-        default: "",
-        trim: true,
-      },
-
-      wardNumber: {
-        type: String,
-        default: "",
-        trim: true,
-      },
-    },
   },
   {
     timestamps: true,
@@ -183,13 +111,11 @@ const complaintSchema = new mongoose.Schema(
 // INDEXES
 // =====================================================
 
-// Retrieve a citizen's complaints, newest first.
 complaintSchema.index({
   user: 1,
   createdAt: -1,
 });
 
-// Retrieve complaints assigned to an authority by status.
 complaintSchema.index({
   assignedAuthority: 1,
   status: 1,

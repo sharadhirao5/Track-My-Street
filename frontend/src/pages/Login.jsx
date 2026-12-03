@@ -3,10 +3,14 @@ import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import "../styles/login.css";
+import { API_ROOT } from "../config/api";
 
 function Login() {
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Identify which login portal is being accessed.
+  const isAdminLogin = location.pathname === "/admin/login";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -25,19 +29,16 @@ function Login() {
     setLoading(true);
 
     try {
-      const response = await fetch(
-        "http://localhost:5000/api/auth/login",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email: email.trim(),
-            password,
-          }),
-        }
-      );
+      const response = await fetch(`${API_ROOT}/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      });
 
       const data = await response.json();
 
@@ -49,29 +50,34 @@ function Login() {
         throw new Error("Incomplete authentication response.");
       }
 
-      const validRoles = ["citizen", "admin", "authority"];
+      // Determine the expected account role.
+      const expectedRole = isAdminLogin ? "admin" : "citizen";
 
-      if (!validRoles.includes(data.user.role)) {
-        throw new Error("Your account has an unsupported role.");
+      // Prevent users from entering the wrong portal.
+      if (data.user.role !== expectedRole) {
+        throw new Error(
+          isAdminLogin
+            ? "This account is not registered as an administrator. Please use Citizen Login."
+            : "This is an administrator account. Please use the Admin Portal."
+        );
       }
 
+      // Clear the previous browser session.
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+
+      // Store the authenticated session.
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
 
-      // Admins go to the Admin Dashboard.
-      if (data.user.role === "admin") {
+      // Admin login redirects to Admin Dashboard.
+      if (expectedRole === "admin") {
         navigate("/admin", { replace: true });
         return;
       }
 
-      // Authorities go to the Authority Dashboard.
-      if (data.user.role === "authority") {
-        navigate("/authority", { replace: true });
-        return;
-      }
-
-      // Citizens return to their requested page when appropriate.
-      // Otherwise, they go to the Home page.
+      // Citizen login redirects to the requested page
+      // only if it is an allowed citizen route.
       const requestedPath = location.state?.from;
 
       const allowedCitizenPaths = [
@@ -88,8 +94,9 @@ function Login() {
       ) {
         navigate(requestedPath, { replace: true });
       } else {
-        navigate("/", { replace: true });
+        navigate("/dashboard", { replace: true });
       }
+
     } catch (err) {
       console.error("Login error:", err);
 
@@ -108,19 +115,42 @@ function Login() {
 
       <div className="login-container">
         <div className="login-card">
-          <h2>Welcome Back</h2>
 
+          {/* Portal Heading */}
+          <h2>
+            {isAdminLogin
+              ? "Admin Portal Login"
+              : "Citizen Login"}
+          </h2>
+
+          <p
+            style={{
+              textAlign: "center",
+              color: "#6b7280",
+            }}
+          >
+            {isAdminLogin
+              ? "Sign in to manage road damage complaints."
+              : "Sign in to report and track road damage."}
+          </p>
+
+          {/* Error Message */}
           {error && (
-            <p className="login-message error" role="alert">
+            <p
+              className="login-message error"
+              role="alert"
+            >
               {error}
             </p>
           )}
 
+          {/* Login Form */}
           <form onSubmit={handleSubmit}>
+
             <input
               type="email"
               placeholder="Enter Email"
-              autoComplete="email"
+              autoComplete="username"
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value);
@@ -143,30 +173,52 @@ function Login() {
               required
             />
 
-            <button type="submit" disabled={loading}>
-              {loading ? "Logging in..." : "Login"}
+            <button
+              type="submit"
+              disabled={loading}
+            >
+              {loading
+                ? "Logging in..."
+                : isAdminLogin
+                  ? "Login as Admin"
+                  : "Login as Citizen"}
             </button>
+
           </form>
 
-          <p style={{ textAlign: "center", marginTop: "15px" }}>
-            Don't have an account?{" "}
-            <button
-              type="button"
-              onClick={() => !loading && navigate("/register")}
-              disabled={loading}
+          {/* Registration Link - Citizen Portal Only */}
+          {!isAdminLogin && (
+            <p
               style={{
-                border: "none",
-                background: "none",
-                color: "#2563eb",
-                cursor: loading ? "not-allowed" : "pointer",
-                fontWeight: "600",
-                padding: 0,
-                fontSize: "inherit",
+                textAlign: "center",
+                marginTop: "15px",
               }}
             >
-              Register
-            </button>
-          </p>
+              Don't have an account?{" "}
+
+              <button
+                type="button"
+                onClick={() =>
+                  !loading && navigate("/register")
+                }
+                disabled={loading}
+                style={{
+                  border: "none",
+                  background: "none",
+                  color: "#2563eb",
+                  cursor: loading
+                    ? "not-allowed"
+                    : "pointer",
+                  fontWeight: "600",
+                  padding: 0,
+                  fontSize: "inherit",
+                }}
+              >
+                Register
+              </button>
+            </p>
+          )}
+
         </div>
       </div>
     </>

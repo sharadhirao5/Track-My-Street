@@ -16,8 +16,9 @@ import {
   FaSyncAlt,
   FaClipboardList,
 } from "react-icons/fa";
+import { API_ROOT, API_BASE_URL } from "../config/api";
 
-const API_URL = "http://localhost:5000";
+const API_URL = API_BASE_URL;
 
 function ComplaintDetails() {
   const { id } = useParams();
@@ -40,7 +41,7 @@ function ComplaintDetails() {
       }
 
       const response = await fetch(
-        `${API_URL}/api/complaints/${encodeURIComponent(id)}`,
+        `${API_ROOT}/complaints/${encodeURIComponent(id)}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
